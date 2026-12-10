@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Form Helper</title>
+  <link rel="stylesheet" href="sidepanel.css">
+  <script type="module" src="sidepanel.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Form Helper</h1>
+    <button id="connect" type="button" disabled>Connect to page</button>
+    <p id="page-status" role="status">Checking page access…</p>
+  </header>
+
+  <nav aria-label="Features">
+    <button type="button" data-section="calculator" aria-controls="feature" aria-current="true">Calculator</button>
+    <button type="button" data-section="references" aria-controls="feature">References</button>
+    <button type="button" data-section="verification" aria-controls="feature">Verification</button>
+    <button type="button" data-section="differences" aria-controls="feature">Form Differences</button>
+    <button type="button" data-section="scroll-map" aria-controls="feature">Scroll Map</button>
+  </nav>
+  <main>
+    <section id="feature" aria-labelledby="section-title">
+      <h2 id="section-title">Calculator</h2>
+      <p id="section-status">Planned for Phase 2.</p>
+    </section>
+    <section aria-labelledby="privacy-title">
+      <h2 id="privacy-title">Privacy</h2>
+      <form id="exclusions-form">
+        <label for="exclusions">Additional field exclusions</label>
+        <p id="exclusions-hint">Enter one exact field name or ID per line. Settings apply across pages.</p>
+        <textarea id="exclusions" rows="4" aria-describedby="exclusions-hint" spellcheck="false" autocomplete="off" readonly></textarea>
+        <button id="save-exclusions" type="submit" disabled>Save exclusions</button>
+      </form>
+      <button id="clear-data" type="button" disabled>Clear stored data</button>
+      <p id="settings-status" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>
