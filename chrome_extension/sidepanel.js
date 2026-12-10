@@ -1,6 +1,7 @@
 import { EXCLUSIONS_KEY, MAX_EXCLUSIONS_TEXT, PAGE_PREFIX } from "./storage.js";
 import { calculatorErrors, setupCalculator } from "./features/calculator.js";
 import { setupReferences } from "./features/references.js";
+import { setupVerification } from "./features/verification.js";
 
 const connectButton = document.querySelector("#connect");
 const pageStatus = document.querySelector("#page-status");
@@ -15,7 +16,6 @@ let savedExclusions = "";
 exclusionsInput.maxLength = MAX_EXCLUSIONS_TEXT;
 
 const phases = {
-  verification: 4,
   differences: 5,
   "scroll-map": 6
 };
@@ -23,6 +23,7 @@ const phases = {
 const navigation = document.querySelectorAll("[data-section]");
 const calculator = document.querySelector("#calculator");
 const references = document.querySelector("#references");
+const verification = document.querySelector("#verification");
 const sectionTitle = document.querySelector("#section-title");
 const sectionStatus = document.querySelector("#section-status");
 for (const button of navigation) {
@@ -33,6 +34,7 @@ for (const button of navigation) {
     const section = button.dataset.section;
     calculator.hidden = section !== "calculator";
     references.hidden = section !== "references";
+    verification.hidden = section !== "verification";
     sectionStatus.hidden = !Object.hasOwn(phases, section);
     if (!sectionStatus.hidden) sectionStatus.textContent = `Planned for Phase ${phases[section]}.`;
   });
@@ -47,6 +49,7 @@ async function send(message) {
 }
 
 const referencePanel = setupReferences(send, () => ({ windowId, tabId: activeTabId }));
+const verificationPanel = setupVerification(send, () => ({ windowId, tabId: activeTabId }));
 
 async function refreshPage(type = "page-status") {
   const request = ++pageRequest;
@@ -64,7 +67,11 @@ async function refreshPage(type = "page-status") {
     "calculator-full": calculatorErrors["list-full"],
     "calculator-error": calculatorErrors.error,
     "reference-staged": "Highlighted text is ready in References.",
-    "reference-invalid": "Select nonempty text of up to 1,500 characters."
+    "reference-invalid": "Select nonempty text of up to 1,500 characters.",
+    "verification-added": "Result added to Verification.",
+    "verification-invalid": "Select nonempty text of up to 1,500 characters.",
+    "verification-full": "The checklist is full. Remove a result before verifying another value.",
+    "verification-error": "Could not verify the selection. Check the active reference profile."
   };
   const status = {
     connected: "Connected. Select a number and right-click to add it to Calculator.",
@@ -129,8 +136,9 @@ clearButton.addEventListener("click", async () => {
     applyExclusions([], true);
     resetCalculator();
     referencePanel.reset();
+    verificationPanel.clearPage();
     settingsStatus.textContent = "Stored data cleared.";
-    await Promise.all([refreshPage(), referencePanel.refresh()]);
+    await Promise.all([refreshPage(), referencePanel.refresh(), verificationPanel.refresh()]);
   } else {
     settingsStatus.textContent = "Could not clear all stored data. Try again.";
   }
@@ -141,21 +149,27 @@ chrome.tabs.onActivated.addListener(info => {
   if (info.windowId !== windowId) return;
   activeTabId = info.tabId;
   referencePanel.clearCapture();
+  verificationPanel.clearPage();
   refreshPage();
   referencePanel.refresh();
+  verificationPanel.refresh();
 });
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
   if (removedTabId !== activeTabId) return;
   activeTabId = addedTabId;
   referencePanel.clearCapture();
+  verificationPanel.clearPage();
   refreshPage();
   referencePanel.refresh();
+  verificationPanel.refresh();
 });
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (tab.windowId === windowId && tab.active && (change.status || change.url !== undefined)) refreshPage();
   if (tabId === activeTabId && (change.status === "loading" || change.url !== undefined)) {
     referencePanel.clearCapture();
     referencePanel.refresh();
+    verificationPanel.clearPage();
+    verificationPanel.refresh();
   }
 });
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -168,7 +182,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
 setSettingsBusy(true);
 const [initialTab] = await chrome.tabs.query({ active: true, windowId });
 activeTabId ??= initialTab?.id;
-const [resetCalculator] = await Promise.all([setupCalculator(send), refreshPage(), refreshExclusions(), referencePanel.refresh()]);
+const [resetCalculator] = await Promise.all([
+  setupCalculator(send), refreshPage(), refreshExclusions(), referencePanel.refresh(), verificationPanel.refresh()
+]);
 connectButton.disabled = false;
 setSettingsBusy(false);
 

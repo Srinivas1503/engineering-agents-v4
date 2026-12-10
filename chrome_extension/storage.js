@@ -8,13 +8,21 @@ export const REFERENCE_NAME_LIMIT = 100;
 export const REFERENCE_TEXT_LIMIT = 1500;
 export const PROFILE_LIMIT = 30;
 export const REFERENCE_FIELD_LIMIT = 40;
+export const VERIFICATION_LIMIT = 50;
 const MAX_EXCLUSIONS = 100;
 const MAX_IDENTIFIER = 100;
 export const MAX_EXCLUSIONS_TEXT = MAX_EXCLUSIONS * (MAX_IDENTIFIER + 2) - 2;
 const validResults = new Set([
   "page-text", "field", "excluded", "unknown", "calculator-added", "calculator-invalid",
-  "calculator-range", "calculator-full", "calculator-error", "reference-staged", "reference-invalid"
+  "calculator-range", "calculator-full", "calculator-error", "reference-staged", "reference-invalid",
+  "verification-added", "verification-invalid", "verification-full", "verification-error"
 ]);
+const verificationReasons = {
+  exact: "matched", normalized: "matched", different: "mismatched",
+  ambiguous: "not-verified", "choose-field": "not-verified", "no-fields": "not-verified",
+  "no-profile": "not-verified", "profile-changed": "not-verified", "field-changed": "not-verified",
+  "exclusions-changed": "not-verified"
+};
 
 export function referenceName(value) {
   if (typeof value !== "string") return null;
@@ -64,10 +72,34 @@ export async function getReferenceState() {
   return { profiles, activeId: state.activeId, saved };
 }
 
-export function saveReferenceState({ profiles, activeId }, capture) {
+export async function saveReferenceState({ profiles, activeId }, capture, invalidation) {
   const updates = { [REFERENCES_KEY]: { profiles, activeId } };
-  if (capture) updates[PAGE_PREFIX + capture.tabId] = { documentId: capture.documentId, result: null };
+  if (invalidation) {
+    for (const [key, stored] of await pageEntries()) {
+      const page = normalizePage(stored);
+      if (!page?.verification?.entries.length) continue;
+      const entries = page.verification.entries.map(item => {
+        if (item.reason === "profile-changed" || item.reason === "field-changed" || item.reason === "exclusions-changed") return item;
+        if (invalidation.fieldId && (item.profileId !== invalidation.profileId || item.fieldId !== invalidation.fieldId)) return item;
+        return {
+          ...item, status: "not-verified", reason: invalidation.fieldId ? "field-changed" : "profile-changed",
+          position: null
+        };
+      });
+      if (entries.some((item, index) => item !== page.verification.entries[index])) {
+        updates[key] = { ...page, verification: { ...page.verification, entries } };
+      }
+    }
+  }
+  if (capture) {
+    const key = PAGE_PREFIX + capture.tabId;
+    updates[key] = withoutReferenceDraft(updates[key] ?? capture.page);
+  }
   return chrome.storage.session.set(updates);
+}
+
+export function withoutReferenceDraft({ referenceDraft, ...page }) {
+  return { ...page, result: null };
 }
 
 export function saveReferenceProfiles(profiles) {
@@ -115,13 +147,46 @@ export function setCalculatorEntries(entries) {
 
 export async function getPage(tabId) {
   const key = PAGE_PREFIX + tabId;
-  const page = (await chrome.storage.session.get(key))[key];
+  return normalizePage((await chrome.storage.session.get(key))[key]);
+}
+
+function normalizePage(page) {
   if (!page || typeof page.documentId !== "string" || !page.documentId) return null;
   if (page.result !== null && !validResults.has(page.result)) return null;
   const { documentId, result, referenceDraft } = page;
+  const normalized = { documentId, result };
   if (isId(referenceDraft?.id) && referenceText(referenceDraft.text) === referenceDraft.text
-    && referenceDraft.text?.trim()) return { documentId, result, referenceDraft: { id: referenceDraft.id, text: referenceDraft.text } };
-  return { documentId, result };
+    && referenceDraft.text?.trim()) normalized.referenceDraft = { id: referenceDraft.id, text: referenceDraft.text };
+  const verification = normalizeVerification(page.verification);
+  if (verification) normalized.verification = verification;
+  return normalized;
+}
+
+function normalizeVerification(verification) {
+  if (!verification || !Array.isArray(verification.entries) || verification.entries.length > VERIFICATION_LIMIT
+    || typeof verification.ignoreCase !== "boolean" || typeof verification.normalizeWhitespace !== "boolean") return null;
+  const { entries, ignoreCase, normalizeWhitespace } = verification;
+  if (!entries.every(validVerificationEntry) || new Set(entries.map(item => item.id)).size !== entries.length) return null;
+  return {
+    ignoreCase, normalizeWhitespace,
+    entries: entries.map(({ id, profileId, fieldId, fieldName, actual, expected, reason, status, position }) =>
+      ({ id, profileId, fieldId, fieldName, actual, expected, reason, status, position }))
+  };
+}
+
+function validVerificationEntry(item) {
+  if (!isId(item?.id) || (item.profileId !== null && !isId(item.profileId))
+    || referenceText(item.actual) === null || !item.actual.trim()
+    || !Object.hasOwn(verificationReasons, item.reason) || verificationReasons[item.reason] !== item.status) return false;
+
+  const hasReference = isId(item.profileId) && isId(item.fieldId)
+    && typeof item.fieldName === "string" && referenceName(item.fieldName) === item.fieldName
+    && referenceText(item.expected) !== null;
+  const hasNoReference = item.fieldId === null && item.fieldName === null && item.expected === null;
+  if (!hasReference && !(hasNoReference && item.status === "not-verified")) return false;
+  return item.reason === "different"
+    ? Number.isInteger(item.position) && item.position > 0 && item.position <= 3 * REFERENCE_TEXT_LIMIT + 1
+    : item.position === null;
 }
 
 export function setPage(tabId, page) {
@@ -139,9 +204,20 @@ async function pageEntries() {
 }
 
 export async function resetPageResults() {
-  const updates = Object.fromEntries((await pageEntries())
-    .filter(([, page]) => page.result !== null || page.referenceDraft !== undefined)
-    .map(([key, { documentId }]) => [key, { documentId, result: null }]));
+  const updates = {};
+  for (const [key, stored] of await pageEntries()) {
+    const page = normalizePage(stored);
+    if (!page) continue;
+    const next = withoutReferenceDraft(page);
+    const entries = page.verification?.entries.map(item => {
+      return ["ambiguous", "choose-field", "no-fields"].includes(item.reason)
+        ? { ...item, reason: "exclusions-changed" } : item;
+    });
+    if (entries) next.verification = { ...page.verification, entries };
+    if (page.result !== null || page.referenceDraft || entries?.some((item, index) => item !== page.verification.entries[index])) {
+      updates[key] = next;
+    }
+  }
   if (Object.keys(updates).length) await chrome.storage.session.set(updates);
 }
 

@@ -1,14 +1,15 @@
 import {
   CALCULATOR_LIMIT, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage,
   parseExclusions, referenceText, removePage, resetPageResults, saveExclusions,
-  setCalculatorEntries, setPage
+  setCalculatorEntries, setPage, withoutReferenceDraft
 } from "./storage.js";
 import { MAX_NUMBER_TEXT, parseNumber } from "./features/calculator.js";
 import { getReferenceView, updateReferences } from "./features/references.js";
+import { addVerification, getVerificationView, updateVerification } from "./features/verification.js";
 
-const CHECK_MENU = "check-selection";
 const CALCULATOR_MENU = "add-to-calculator";
 const REFERENCE_MENU = "save-reference";
+const VERIFY_MENU = "verify-reference";
 const panelUrl = chrome.runtime.getURL("sidepanel.html");
 let pending = Promise.resolve();
 
@@ -24,8 +25,8 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
     if (chrome.runtime.lastError) return;
     for (const [id, title] of [
-      [CHECK_MENU, "Check selection eligibility"], [CALCULATOR_MENU, "Add to Calculator"],
-      [REFERENCE_MENU, "Save as Reference Value"]
+      [CALCULATOR_MENU, "Add to Calculator"], [REFERENCE_MENU, "Save as Reference Value"],
+      [VERIFY_MENU, "Verify Against Reference"]
     ]) {
       chrome.contextMenus.create({
         id, title,
@@ -62,11 +63,15 @@ async function handlePanelMessage(message) {
       return { status: await updateCalculator(message) };
     case "references-read": {
       const view = await getReferenceView();
-      const page = await getReferencePage(message);
+      const page = await getConnectedPage(message, true);
       return { status: "ok", ...view, draft: page?.referenceDraft ?? null };
     }
     case "references-update":
       return { status: await handleReferenceUpdate(message) };
+    case "verification-read":
+      return { status: "ok", ...await getVerificationView(await getConnectedPage(message)) };
+    case "verification-update":
+      return { status: await updateVerification(await getConnectedPage(message), message) };
     case "page-status":
     case "connect-page": {
       if (!Number.isInteger(message.windowId) || message.windowId < 0) return { status: "invalid" };
@@ -87,12 +92,12 @@ async function handlePanelMessage(message) {
   }
 }
 
-async function getReferencePage({ windowId, tabId }) {
+async function getConnectedPage({ windowId, tabId }, requireDraft = false) {
   if (!Number.isInteger(windowId) || windowId < 0 || !Number.isInteger(tabId) || tabId < 0) return null;
   const [tab] = await chrome.tabs.query({ active: true, windowId });
   if (tab?.id !== tabId) return null;
   const page = await getPage(tabId);
-  if (!page?.referenceDraft) return null;
+  if (!page || (requireDraft && !page.referenceDraft)) return null;
   const reply = await sendToPage(tabId, page.documentId, { type: "page-status" });
   if (reply?.status === "connected") return page;
   await removePage(tabId);
@@ -104,14 +109,14 @@ async function handleReferenceUpdate(message) {
     return updateReferences(message);
   }
 
-  const page = await getReferencePage(message);
+  const page = await getConnectedPage(message, true);
   if (!page || page.referenceDraft.id !== message.draftId) return "missing-draft";
   if (message.action === "discard") {
-    await setPage(message.tabId, { documentId: page.documentId, result: null });
+    await setPage(message.tabId, withoutReferenceDraft(page));
     return "ok";
   }
   return updateReferences(message, {
-    tabId: message.tabId, documentId: page.documentId, text: page.referenceDraft.text
+    tabId: message.tabId, page, text: page.referenceDraft.text
   });
 }
 
@@ -170,7 +175,8 @@ async function connectPage({ id: tabId, url }) {
   const { documentId } = injection;
   const reply = await sendToPage(tabId, documentId, { type: "connect" });
   if (reply?.status !== "connected") return { status: "connection-failed" };
-  await setPage(tabId, { documentId, result: null });
+  const previous = await getPage(tabId);
+  await setPage(tabId, previous?.documentId === documentId ? withoutReferenceDraft(previous) : { documentId, result: null });
   return { status: "connected", result: null };
 }
 
@@ -184,8 +190,8 @@ async function sendToPage(tabId, documentId, message) {
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   const reference = info.menuItemId === REFERENCE_MENU;
-  const capture = reference || info.menuItemId === CALCULATOR_MENU;
-  if ((!capture && info.menuItemId !== CHECK_MENU) || !Number.isInteger(tab?.id)) return;
+  const verify = info.menuItemId === VERIFY_MENU;
+  if ((!reference && !verify && info.menuItemId !== CALCULATOR_MENU) || !Number.isInteger(tab?.id)) return;
   const tabId = tab.id;
   const mainFrame = info.frameId === 0 || (info.frameId === undefined && info.frameUrl === undefined);
   const pageUrl = mainFrame && typeof info.pageUrl === "string" ? info.pageUrl : null;
@@ -194,16 +200,15 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     if (!page) return;
     // An invalid source or unreadable rules still consume the pending gesture.
     const exclusions = pageUrl ? await getExclusions().catch(() => null) : null;
-    const maxLength = reference ? REFERENCE_TEXT_LIMIT : MAX_NUMBER_TEXT;
+    const maxLength = reference || verify ? REFERENCE_TEXT_LIMIT : MAX_NUMBER_TEXT;
     const reply = await sendToPage(tabId, page.documentId, {
-      type: capture ? "read-selection" : "check-selection", pageUrl, exclusions, maxLength
+      type: "read-selection", pageUrl, exclusions, maxLength, includeHints: verify
     });
-    let result = ["page-text", "field", "excluded"].includes(reply?.result)
-      ? reply.result : "unknown";
-    if (capture && (result === "page-text" || result === "field")) {
+    let result = reply?.result === "excluded" ? "excluded" : "unknown";
+    if (reply?.result === "page-text" || reply?.result === "field") {
       const text = reply.text;
       if (typeof text !== "string" || text.length > maxLength) {
-        result = reference ? "reference-invalid" : "calculator-invalid";
+        result = reference ? "reference-invalid" : verify ? "verification-invalid" : "calculator-invalid";
       } else if (!matchesSelection(text, info, maxLength)) {
         result = "unknown";
       } else if (reference) {
@@ -213,6 +218,10 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
           await setPage(tabId, { ...page, result: "reference-staged", referenceDraft: { id: crypto.randomUUID(), text: value } });
           return;
         }
+      } else if (verify) {
+        const checked = await addVerification(page, text, reply.hints).catch(() => ({ result: "verification-error" }));
+        await setPage(tabId, { ...page, ...checked });
+        return;
       } else {
         result = await captureNumber(text);
       }

@@ -114,3 +114,13 @@ textarea {
 }
 
 #reference-capture h3 { margin: 0; font-size: 1rem; }
+
+#verification-options { margin: 0; }
+#verification-options label { display: block; font-weight: normal; }
+#verification-list { padding-inline-start: 1.2rem; }
+#verification-list li { border-block-start: 1px solid GrayText; padding-block: 8px; }
+#verification-list dl { margin-block: 6px; }
+#verification-list dt { font-weight: 600; }
+#verification-list dd { margin-inline-start: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#verification-list button { margin-inline-end: 6px; }
+#verification-list select { max-width: 100%; margin: 0 6px 6px 0; }
