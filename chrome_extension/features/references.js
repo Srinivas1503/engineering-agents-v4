@@ -20,6 +20,8 @@ export async function getReferenceView() {
 export async function updateReferences(message, capture) {
   const { action, profileId, fieldId } = message;
   const state = await getReferenceState();
+  const previousActive = state.activeId;
+  let invalidation;
   const profile = state.profiles.find(item => item.id === profileId);
   if (action !== "create" && !profile) return "missing-profile";
 
@@ -49,7 +51,8 @@ export async function updateReferences(message, capture) {
 
       await saveReferenceProfiles(saved);
       // Keep the persistent copy deleted even if the session write needs a retry.
-      return saveReferenceState(state).then(() => "ok", () => "delete-session-failed");
+      return saveReferenceState(state, undefined, previousActive !== state.activeId ? {} : undefined)
+        .then(() => "ok", () => "delete-session-failed");
     }
     case "persist": {
       if (nameInUse(state.saved, profile.name, profile.id)) return "duplicate-saved-name";
@@ -71,6 +74,7 @@ export async function updateReferences(message, capture) {
       } else {
         const field = profile.fields.find(item => item.id === fieldId);
         if (!field) return "missing-field";
+        if (field.name !== name || field.value !== value) invalidation = { profileId, fieldId };
         Object.assign(field, { name, value });
       }
       break;
@@ -79,12 +83,13 @@ export async function updateReferences(message, capture) {
       const fields = profile.fields.filter(item => item.id !== fieldId);
       if (fields.length === profile.fields.length) return "missing-field";
       profile.fields = fields;
+      invalidation = { profileId, fieldId };
       break;
     }
     default:
       return "error";
   }
-  await saveReferenceState(state, capture);
+  await saveReferenceState(state, capture, previousActive !== state.activeId ? {} : invalidation);
   return "ok";
 }
 

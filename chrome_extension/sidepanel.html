@@ -92,6 +92,19 @@
         </fieldset>
         <p id="reference-status" role="status"></p>
       </div>
+      <div id="verification" hidden>
+        <p id="verification-profile"></p>
+        <fieldset id="verification-options">
+          <legend>Options for new comparisons</legend>
+          <label><input id="verification-case" type="checkbox" disabled> Ignore case</label>
+          <label><input id="verification-whitespace" type="checkbox" disabled> Normalize whitespace</label>
+        </fieldset>
+        <p id="verification-counts" aria-live="polite"></p>
+        <p id="verification-empty">Connect to a page to verify highlighted values.</p>
+        <ul id="verification-list" aria-label="Verification results"></ul>
+        <button id="verification-clear" type="button" disabled>Clear checklist</button>
+        <p id="verification-status" role="status"></p>
+      </div>
     </section>
     <section aria-labelledby="privacy-title">
       <h2 id="privacy-title">Privacy</h2>

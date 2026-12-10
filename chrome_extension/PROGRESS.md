@@ -11,12 +11,13 @@
 | Phase 2 review | Complete, 2026-12-10 | Fixed silent paste truncation, arithmetic range edge cases, capture of CSS-masked values, stale results after a storage failure, and calculator drafts left by the privacy clear action. Simplified list controls to use one event handler. |
 | Phase 3 · Reference Profile Manager | Implemented, 2026-12-10 | Added named profiles and editable custom fields, active profile selection, tab-scoped capture drafts, and explicit local saves. Temporary profiles and edits live in session storage. |
 | Phase 3 review | Complete, 2026-12-10 | Reset capture-backed edits on tab or document changes, restricted panel responses to the active profile’s fields, and skipped reference refreshes when calculator or diagnostic status alone changes. Added explicit feedback and retry behavior if deleting the saved copy succeeds but deleting the working copy fails. |
+| Phase 4 · Smart Verification Checklist | Implemented, 2026-12-10 | Added Verify Against Reference, exact and optional normalized string comparison, unique label and name matching, manual field choice, and document-scoped checklists. Profile and field changes invalidate affected results across tabs. The production verification action replaces the Phase 1 eligibility menu. |
+| Phase 4 review | Complete, 2026-12-10 | Made excessive or malformed label hints require manual choice, kept that choice through checklist refreshes, and made case and whitespace option updates independent. Rejected incomplete stored matches, excluded masked sources before label metadata reads, and limited field-picker data to checklists with unresolved items. |
 
 ## Pending phases
 
 | Phase | Work | Status |
 | --- | --- | --- |
-| 4 | Smart Verification Checklist | Pending |
 | 5 | Form Difference Checker and Checkpoints | Pending |
 | 6 | Scroll Map | Pending |
 | 7 | Integration, security, performance and compatibility testing | Pending |
@@ -33,8 +34,10 @@
 | Page-access troubleshooting checks | Passed 18 assertions with mocked Chrome APIs. Distinguished blocked Chrome pages, disabled or unavailable file access, a missing tab grant, and a failed document handshake. Confirmed successful connection and unchanged permissions. The reported failure has not been reproduced in a live Chrome session. |
 | Automated Phase 3 checks | Passed 108 assertions across two dependency-free JavaScript runs. Covered profile and field creation, rename, switching, editing and deletion, value validation, guarded context-menu staging and assignment, draft cleanup and tab isolation, working and saved copy separation, explicit re-save, simulated worker and browser restarts, saved-name conflicts, storage validation and privacy clearing. Regression checks covered page connection and eligibility, permissions, calculator capture and arithmetic. |
 | Automated Phase 3 review checks | Passed 94 assertions with mocked Chrome, storage and DOM APIs. Rechecked profile and field edits, capture and sensitive exclusions, working and saved copies, restart, calculator and diagnostic behavior, and privacy clearing. Added regressions for stale capture editors, unrelated page updates, active-only panel data, invalid active profile records, and simulated failures in both storage areas during deletion. |
+| Automated Phase 4 checks | Passed 108 assertions across two dependency-free JavaScript runs. Covered matching and mismatching values, missing profiles and fields, ambiguous labels, manual comparison, leading zeros, normalization, checklist controls and counts, session lifecycle, invalidation across tabs, and sensitive exclusions. Regression checks covered calculator capture, reference staging and assignment, privacy clearing, and unchanged permissions. |
+| Automated Phase 4 review checks | Passed 109 assertions with mocked Chrome, storage and DOM APIs. Covered ambiguous and oversized hints, invalid option requests, manual selection through refresh, malformed stored results, masked sources, checklist lifecycle, cross-tab invalidation, and calculator and reference capture regressions. |
 | Manual Chrome tests | Not run. No browser session was available within the project scope. [README.md](README.md) contains the manual checks. |
-| Untested scenarios | Unpacked Chrome installation, actual toolbar and file URL permissions, native reference and calculator context-menu capture, Chrome worker and browser lifecycle, native clipboard access, visual rendering, and native form submission. Phases 4–7 are pending. |
+| Untested scenarios | Unpacked Chrome installation, actual toolbar and file URL permissions, native context-menu capture and selection metadata, Chrome worker and browser lifecycle, native clipboard access, visual rendering, and native form submission. Phases 5–7 are pending. |
 
 ## Phase 1 acceptance
 
@@ -68,9 +71,19 @@
 | End a browser session with only explicitly saved profile copies retained | Passed with simulated session clearing and worker recreation. Native browser restart remains pending. |
 | Delete saved profiles and leave them deleted | Passed with a simulated browser restart. Simulated a session write failure after local deletion and verified retry removed the working copy without restoring the saved copy. |
 
+## Phase 4 acceptance
+
+| Criterion | Status |
+| --- | --- |
+| Verify a supported selection against the active reference profile | Passed mocked webpage text and form capture, including missing profiles and rejected sensitive controls. Native Chrome capture remains pending. |
+| Match only unique label or name candidates and offer manual selection | Passed automated matching and panel checks, including ambiguous, unlabeled and excessive hints. The picker preserves an unsubmitted field choice through refreshes. |
+| Display expected and actual values, status, explanations and counts | Passed comparison and mocked panel checks. Leading zeros stay meaningful and the stored actual value is a snapshot. |
+| Remove one item or clear a document’s checklist | Passed automated checks, including tab isolation and preservation of pending reference captures. |
+| Invalidate affected results across tabs on active profile or field change | Passed automated profile switching, field editing and deletion, and assignment through the reference capture flow. |
+
 ## Known issues and open decisions
 
-- The Phase 1 diagnostic still returns eligibility only. Calculator and reference capture require Chrome's selected text to match the eligible DOM selection. All three paths are limited to connected main documents and reject ambiguous sources, missing page URLs and selections spanning multiple text nodes. Native Chrome capture is pending verification.
+- Calculator, reference and verification capture require Chrome’s selected text to match the eligible DOM selection. Capture is limited to connected main documents and rejects unclear sources, missing page URLs and selections spanning multiple text nodes. Native Chrome capture is pending verification.
 - Field exclusions use exact, case-sensitive IDs and names, plus best-effort detection from field types, labels and metadata. Chrome may suppress the selection menu for some control types.
 - Establish the form-targeting behavior on pages with several forms and verify how unrelated same-document navigation invalidates snapshots.
-- Calculator conventions and explicit saving of profile edits are documented in [README.md](README.md). Checklist scope and scroll coverage remain open for their phases. The proposed defaults and trade-offs are in [PLAN.md](PLAN.md).
+- Calculator conventions, explicit profile saves and document-scoped checklists are documented in [README.md](README.md). Scroll coverage behavior remains open for its phase.

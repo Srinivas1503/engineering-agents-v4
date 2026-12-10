@@ -33,26 +33,32 @@
     return text;
   }
 
+  function fieldLabels(field) {
+    const labels = [field.getAttribute("aria-label") || ""];
+    for (const label of field.labels || []) labels.push(labelText(label));
+    for (const id of (field.getAttribute("aria-labelledby") || "").split(/\s+/)) {
+      const label = id && document.getElementById(id);
+      if (label) labels.push(labelText(label));
+    }
+    return labels;
+  }
+
   function isExcludedField(field, excludedIdentifiers) {
     if (!field?.matches(fieldSelector)) return true;
     if (field.matches("input") && !inputTypes.has(field.type)) return true;
     if ([field.id, field.getAttribute("name")].some(id => id && excludedIdentifiers.has(id))) return true;
+    if (isMasked(field)) return true;
 
     const autocomplete = (field.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/);
     if (autocomplete.some(token => token.startsWith("cc-")
       || ["current-password", "new-password", "one-time-code"].includes(token))) return true;
 
-    const metadata = ["id", "name", "aria-label", "placeholder", "title"]
-      .map(attribute => field.getAttribute(attribute) || "");
-    for (const label of field.labels || []) metadata.push(labelText(label));
-    for (const id of (field.getAttribute("aria-labelledby") || "").split(/\s+/)) {
-      const label = id && document.getElementById(id);
-      if (label) metadata.push(labelText(label));
-    }
+    const metadata = ["id", "name", "placeholder", "title"].map(attribute => field.getAttribute(attribute) || "");
+    metadata.push(...fieldLabels(field));
     return metadata.some(text => sensitiveWords.test(text
       .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
       .replace(/([a-z\d])([A-Z])/g, "$1 $2")
-      .replace(/[^\p{L}\p{N}]+/gu, " "))) || isMasked(field);
+      .replace(/[^\p{L}\p{N}]+/gu, " ")));
   }
 
   function selectionSource(target) {
@@ -80,7 +86,7 @@
       : null;
   }
 
-  function checkSelection(pageUrl, identifiers, maxLength) {
+  function checkSelection(pageUrl, identifiers, maxLength, includeHints) {
     const observed = context;
     context = null;
     if (!Array.isArray(identifiers) || identifiers.some(id => typeof id !== "string")
@@ -99,21 +105,28 @@
       if (document.activeElement !== field || !Number.isInteger(source.start) || !Number.isInteger(source.end)
         || source.end <= source.start || source.start !== observed.source.start
         || source.end !== observed.source.end) return { result: "unknown" };
-      return selectionReply("field", source, maxLength);
+      return selectionReply("field", source, maxLength, includeHints);
     }
 
     if (source.node !== observed.source.node || source.start !== observed.source.start
       || source.end !== observed.source.end) return { result: "unknown" };
     const element = source.node.parentElement;
     const labeledField = element?.closest("label")?.control;
-    if ((labeledField && isExcludedField(labeledField, exclusions)) || isMasked(element)) return { result: "excluded" };
-    return selectionReply("page-text", source, maxLength);
+    if (isMasked(element) || (labeledField && isExcludedField(labeledField, exclusions))) return { result: "excluded" };
+    return selectionReply("page-text", source, maxLength, includeHints, labeledField);
   }
 
-  function selectionReply(result, { field, node, start, end }, maxLength) {
+  function selectionReply(result, { field, node, start, end }, maxLength, includeHints, labeledField) {
     if (!Number.isInteger(maxLength) || maxLength <= 0 || end - start > maxLength) return { result };
     const text = field ? field.value.slice(start, end) : node.substringData(start, end - start);
-    return { result, text };
+    if (!includeHints) return { result, text };
+    const control = field || labeledField;
+    const prefix = !control && start > 0 && start <= 100 ? node.substringData(0, start) : "";
+    const nearby = /^\s*([\p{L}][\p{L}\p{N} _.-]*)\s*:\s*$/u.exec(prefix)?.[1];
+    const hints = control ? [control.getAttribute("name") || "", ...fieldLabels(control)] : [nearby ?? ""];
+    const distinct = [...new Set(hints.map(hint => hint.trim()).filter(Boolean))];
+    // A truncated hint list could hide a conflicting reference field.
+    return { result, text, hints: distinct.length <= 10 && distinct.every(hint => hint.length <= 100) ? distinct : [] };
   }
 
   function disconnect() {
@@ -141,11 +154,9 @@
         if (connectedUrl !== location.href) disconnect();
         respond({ status: connectedUrl ? "connected" : "disconnected" });
         break;
-      case "check-selection":
       case "read-selection":
         if (connectedUrl !== location.href) disconnect();
-        respond(checkSelection(message.pageUrl, message.exclusions,
-          message.type === "read-selection" ? message.maxLength : undefined));
+        respond(checkSelection(message.pageUrl, message.exclusions, message.maxLength, message.includeHints === true));
         break;
     }
   });

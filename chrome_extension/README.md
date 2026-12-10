@@ -1,6 +1,6 @@
 # Form Helper
 
-Form Helper is a read-only Chrome extension for working with webpages and online forms. Calculator collects numbers from supported selections and manual entry. References keeps named profiles with custom fields. Verification, Form Differences and Scroll Map are upcoming sections.
+Form Helper is a read-only Chrome extension for working with webpages and online forms. Calculator collects numbers from supported selections and manual entry. References keeps named profiles with custom fields. Verification compares highlighted values against the active profile. Form Differences and Scroll Map are upcoming sections.
 
 ## Install in Chrome
 
@@ -19,8 +19,8 @@ Enter one number at a time. Examples include `-$1,245.50`, `€1.245,50`, `₹12
 ## Run the local test
 
 1. At `chrome://extensions`, open **Details** for Form Helper and turn on **Allow access to file URLs**. In Chrome, press **Ctrl+O** and open `test-page.html` from this project. Check that the address starts with `file:///`. With that tab active, click Form Helper's pinned toolbar icon and select **Connect to page**. If the panel was already open through Chrome's side panel menu, close it before clicking the toolbar icon.
-2. Switch among the five sections. Calculator and References should show their controls, and the remaining sections should show their planned phase.
-3. Highlight a number in an ordinary paragraph, right-click, and choose **Check selection eligibility**. Expect **Eligible page text** if Chrome supplies a verifiable source. Try selected text inside the Customer name input. Expect **Eligible form field** when Chrome retains a verifiable selection.
+2. Switch among the five sections. Calculator, References and Verification should show their controls. Form Differences and Scroll Map should show their planned phase.
+3. Highlight a number in an ordinary paragraph and choose **Add to Calculator** from the context menu. Try selected text inside the Customer name input with **Save as Reference Value** to check the supported field-selection path.
 4. Try the one-time code, card number and security code fixtures. When the menu is available and its source can be verified, expect **Excluded field**. A missing menu item or an unverifiable source is also possible, including for password and file controls. The check displays only an eligibility status.
 5. Check selected text in Internal note, then save `internal-note` or `internal_note` in **Additional field exclusions**. Saving should clear the previous eligibility result. Repeat the check and expect **Excluded field** when the source is verified. Reopen the panel to check that the setting persists. With panels open in two Chrome windows, edit the exclusions in one window and save a change from the other. The first panel should keep its unsaved edit.
 6. Stop the extension worker in Chrome's service worker tooling or let it become idle with its DevTools closed. Return to the panel and run a check in the same connected document. The previous connection should still work when Chrome wakes the worker. Open the fixture in a second tab and confirm it needs its own connection. Reload a connected tab and confirm it needs to reconnect. After restarting Chrome, check that saved exclusions remain and page connections need to be reestablished.
@@ -45,16 +45,27 @@ Enter one number at a time. Examples include `-$1,245.50`, `€1.245,50`, `₹12
 
 Profiles and field names must be unique within their lists, ignoring case. References supports up to 30 profiles and 40 fields per profile. Names can contain up to 100 characters and values up to 1,500. A highlighted value stays pending until you put it in a field. **Save on this device** saves the active profile as it stands. Later edits stay temporary until you save again.
 
+### Verification checks
+
+1. With no active profile, highlight `Example Bay` in **Customer details** and choose **Verify Against Reference**. Open **Verification** and confirm it shows the actual text and **Not verified** with a missing-profile explanation.
+2. Create and activate a profile with `City = Example Bay`, `Reference = 0042`, and `Phone Number = 202-555-0143`. Verify `Example Bay` from the City paragraph. Expect **Matched** with both values. Verify `202-555-0148` from the Contact number input. Expect **Mismatched** and a character position. Verify `42` from the Reference input by choosing the field manually if prompted. Expect **Mismatched** when the reference is `0042`.
+3. Add a separate `Contact Number = 202-555-0148` field. Verify the Contact number input again. Its label and input name now identify two different fields. Expect **Not verified** until you choose a field and click **Compare**. Change a comparison option after choosing the field and confirm the choice stays selected. Highlight unlabeled text to check the manual picker there too.
+4. Enable **Ignore case** and **Normalize whitespace** and verify the City input. Expect the value ` example  bay ` to match while both original values stay visible. Values such as `0042` and `42` still differ. The options apply to new comparisons.
+5. Verify City on a second connected tab. Edit the City reference in **References**. Completed City results on both tabs should change to **Not verified**, and unrelated results should keep their status. Switch profiles and then switch back. Previously invalidated results should stay invalidated. Edit the source webpage input after verifying it and check that the recorded actual value stays the same.
+6. Remove one item, check that the counts update, then clear the checklist. Try verifying a fictional security code or a user-excluded field and confirm it adds no item. Reload the source page and confirm the previous checklist is gone.
+
+Each tab and document keeps its own temporary checklist and comparison options. Field matching uses simple labels and names. When those hints exceed the automatic matching limits, choose the field manually. Values are compared as strings, with case and whitespace options off by default. Verification records the selection at the time it was checked.
+
 ## Permissions and privacy
 
 | Permission | Purpose |
 | --- | --- |
 | `sidePanel` | Display Form Helper in Chrome's side panel. |
 | `activeTab`, `scripting` | Connect an explicitly authorized tab by injecting the content script on demand. |
-| `contextMenus` | Offer Add to Calculator, Save as Reference Value and the selection eligibility check. |
-| `storage` | Keep calculator entries, connections and working references for the session. Store explicitly saved profiles and custom exclusions locally. |
+| `contextMenus` | Offer Add to Calculator, Save as Reference Value and Verify Against Reference. |
+| `storage` | Keep calculator entries, connections, working references and verification checklists for the session. Store explicitly saved profiles and custom exclusions locally. |
 
-The extension works locally. It uses `chrome.storage.session` for working profiles, the active profile, pending captures, calculator numbers and connection metadata. It uses `chrome.storage.local` for explicitly saved profiles and custom exclusions. Exclusions apply across pages and match exact, case-sensitive field names or IDs. **Clear stored data** removes both kinds of storage. Form values, file contents and form submission are left alone.
+The extension works locally. It uses `chrome.storage.session` for working profiles, the active profile, pending captures, calculator numbers, verification checklists and connection metadata. It uses `chrome.storage.local` for explicitly saved profiles and custom exclusions. Exclusions apply across pages and match exact, case-sensitive field names or IDs. **Clear stored data** removes both kinds of storage. Form values, file contents and form submission are left alone.
 
 ## Known limitations
 
@@ -71,4 +82,5 @@ The extension works locally. It uses `chrome.storage.session` for working profil
 | `sidepanel.html`, `sidepanel.css`, `sidepanel.js` | Panel navigation, connection status and privacy controls. |
 | `features/calculator.js` | Number parsing, arithmetic, calculator controls and result copying. |
 | `features/references.js` | Profile and field management, capture assignment and explicit saves. |
+| `features/verification.js` | Field identification, value comparison and checklist controls. |
 | `test-page.html` | Local fixture with fictional values, form controls and a layout change. |
