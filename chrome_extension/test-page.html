@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Form Helper local test page</title>
+  <style>
+    body { max-width: 46rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; }
+    section { margin-block: 2rem; min-height: 36vh; }
+    label { display: block; margin-block: .5rem; }
+    input, textarea, select, button { font: inherit; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Form Helper local test page</h1>
+    <p>All values on this page are fictional. Keep real credentials and files out of this fixture.</p>
+  </header>
+  <main>
+    <section>
+      <h2>Customer details</h2>
+      <p>Customer: Avery Example</p>
+      <p>Phone: +1 202-555-0143</p>
+      <p>City: Example Bay</p>
+      <p>Reference: 0042</p>
+    </section>
+
+    <section>
+      <h2>Prices and quantities</h2>
+      <p>Subtotal: $1,245.50</p>
+      <p>Shipping: €18.75</p>
+      <p>Quantity: 4</p>
+      <p>Adjustment: -12.5</p>
+    </section>
+
+    <section>
+      <h2>Order form</h2>
+      <p>Submission uses GET and reloads this same local file with fictional form data.</p>
+      <form action="test-page.html" method="get">
+        <label>Customer name <input name="customer_name" value="Avery Example"></label>
+        <label>Reference <input name="customer_ref" value="0042"></label>
+        <label>Reference <input name="order_ref" value="0081"></label>
+        <label>Internal note <input id="internal-note" name="internal_note" value="Fixture only"></label>
+        <label>Quantity <input type="number" name="quantity" value="4"></label>
+        <label>Notes <textarea name="notes"></textarea></label>
+        <label>Delivery
+          <select name="delivery">
+            <option value="">Choose a method</option>
+            <option value="standard" selected>Standard</option>
+            <option value="express">Express</option>
+          </select>
+        </label>
+        <label><input type="checkbox" name="gift" value="yes"> Gift order</label>
+        <fieldset>
+          <legend>Receipt format</legend>
+          <label><input type="radio" name="receipt" value="paper" checked> Paper</label>
+          <label><input type="radio" name="receipt" value="digital"> Digital</label>
+        </fieldset>
+        <button type="submit">Submit fictional order</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Simulated sensitive fields</h2>
+      <p>These controls are outside the order form.</p>
+      <label>Password <input type="password" value="dummy-password"></label>
+      <label>One-time code <input name="otp" autocomplete="one-time-code" value="000000"></label>
+      <label>Card number <input name="payment_number" autocomplete="cc-number" value="0000 0000 0000 0000"></label>
+      <label>Security code <input name="payment_code" value="000"></label>
+      <label>Attachment <input type="file"></label>
+    </section>
+
+    <section>
+      <h2>Layout change</h2>
+      <details>
+        <summary>Expand this section</summary>
+        <p>Expanding and collapsing this section changes the document layout.</p>
+        <p>Additional fictional shipment details appear here.</p>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

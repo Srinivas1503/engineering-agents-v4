@@ -1,0 +1,59 @@
+:root {
+  color-scheme: light dark;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  padding: 16px;
+  background: Canvas;
+  color: CanvasText;
+}
+
+h1, h2 {
+  margin: 0 0 8px;
+}
+
+h1 { font-size: 1.4rem; }
+h2 { font-size: 1.1rem; }
+
+p { margin: 6px 0 10px; }
+
+button, textarea {
+  font: inherit;
+  border: 1px solid GrayText;
+  border-radius: 5px;
+  padding: 5px 9px;
+}
+
+button:not(:disabled) { cursor: pointer; }
+
+button[aria-current] {
+  background: Highlight;
+  color: HighlightText;
+  border-color: Highlight;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+section {
+  border-top: 1px solid GrayText;
+  padding: 12px 0;
+}
+
+label { font-weight: 600; }
+
+textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
+  resize: vertical;
+}
+
+#clear-data { margin-top: 12px; }
