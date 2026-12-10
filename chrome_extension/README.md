@@ -1,6 +1,6 @@
 # Form Helper
 
-Form Helper is a read-only Chrome extension for working with webpages and online forms. Calculator collects numbers from supported selections and manual entry. References keeps named profiles with custom fields. Verification compares highlighted values against the active profile. Form Differences and Scroll Map are upcoming sections.
+Form Helper is a read-only Chrome extension for working with webpages and online forms. Calculator collects numbers from supported selections and manual entry. References keeps named profiles with custom fields. Verification compares highlighted values against the active profile. Form Differences compares form values with temporary snapshots and checkpoints. Scroll Map is upcoming.
 
 ## Install in Chrome
 
@@ -19,7 +19,7 @@ Enter one number at a time. Examples include `-$1,245.50`, `€1.245,50`, `₹12
 ## Run the local test
 
 1. At `chrome://extensions`, open **Details** for Form Helper and turn on **Allow access to file URLs**. In Chrome, press **Ctrl+O** and open `test-page.html` from this project. Check that the address starts with `file:///`. With that tab active, click Form Helper's pinned toolbar icon and select **Connect to page**. If the panel was already open through Chrome's side panel menu, close it before clicking the toolbar icon.
-2. Switch among the five sections. Calculator, References and Verification should show their controls. Form Differences and Scroll Map should show their planned phase.
+2. Switch among the five sections. Calculator, References, Verification and Form Differences should show their controls. Scroll Map should show its planned phase.
 3. Highlight a number in an ordinary paragraph and choose **Add to Calculator** from the context menu. Try selected text inside the Customer name input with **Save as Reference Value** to check the supported field-selection path.
 4. Try the one-time code, card number and security code fixtures. When the menu is available and its source can be verified, expect **Excluded field**. A missing menu item or an unverifiable source is also possible, including for password and file controls. The check displays only an eligibility status.
 5. Check selected text in Internal note, then save `internal-note` or `internal_note` in **Additional field exclusions**. Saving should clear the previous eligibility result. Repeat the check and expect **Excluded field** when the source is verified. Reopen the panel to check that the setting persists. With panels open in two Chrome windows, edit the exclusions in one window and save a change from the other. The first panel should keep its unsaved edit.
@@ -56,6 +56,17 @@ Profiles and field names must be unique within their lists, ignoring case. Refer
 
 Each tab and document keeps its own temporary checklist and comparison options. Field matching uses simple labels and names. When those hints exceed the automatic matching limits, choose the field manually. Values are compared as strings, with case and whitespace options off by default. Verification records the selection at the time it was checked.
 
+### Form Differences checks
+
+1. Connect to `test-page.html` and open **Form Differences**. Choose **Order form** and click **Capture initial snapshot**. Enter a name and choose **Create checkpoint**. Confirm the checkpoint name and timestamp appear in **Compare against**.
+2. Add text to **Notes**, change **Quantity**, clear **Customer name**, and change the gift checkbox, delivery dropdown, order tags and receipt radio group. Select **Initial snapshot** and click **Compare current form**. Check the previous and current values, state labels, and total. Confirm a radio group counts as one field. Click **Go to field** and confirm Chrome scrolls without changing the value. Compare again with **No delivery charge** selected and expect **Modified**. Choose **Choose a method** and expect **Cleared**. Select a valid delivery method before the submission check.
+3. Create a second checkpoint, make another edit, and compare against the new checkpoint. Only edits since that checkpoint should appear. Delete it, then try **Reset form session**. Both actions should remove the corresponding comparison data.
+4. To test missing fields, take a snapshot, replace one of the two **Reference** inputs in Chrome DevTools with a new input that has the same name, and compare. The old and new controls should appear as unpaired, and the other Reference input should retain its own identity.
+5. Select **Secondary form**, capture it, edit its fictional note and the simulated sensitive fields, and compare. Only the eligible note should appear. Repeat on the Order form after saving `internal_note` in **Additional field exclusions**. Saving exclusions clears existing form sessions before the next capture.
+6. Open the fixture in two tabs and capture each tab separately. Reload or navigate one tab and confirm only that tab loses its session. Submit the fictional order locally with Form Helper enabled and disabled and confirm the same form behavior.
+
+Form Differences checks standard HTML forms in the connected main document. When several forms are present, select the target explicitly. Each tab retains one form session, and taking an initial snapshot of another form replaces it. Comparisons run on demand. Replaced, removed or newly added controls without the same identity appear separately from the changed-field count. Unreadable or oversized values are skipped. Hidden fields may be unavailable for navigation. Each session supports up to ten checkpoints.
+
 ## Permissions and privacy
 
 | Permission | Purpose |
@@ -63,9 +74,9 @@ Each tab and document keeps its own temporary checklist and comparison options. 
 | `sidePanel` | Display Form Helper in Chrome's side panel. |
 | `activeTab`, `scripting` | Connect an explicitly authorized tab by injecting the content script on demand. |
 | `contextMenus` | Offer Add to Calculator, Save as Reference Value and Verify Against Reference. |
-| `storage` | Keep calculator entries, connections, working references and verification checklists for the session. Store explicitly saved profiles and custom exclusions locally. |
+| `storage` | Keep calculator entries, connections, working references, checklists and form snapshots for the session. Store explicitly saved profiles and custom exclusions locally. |
 
-The extension works locally. It uses `chrome.storage.session` for working profiles, the active profile, pending captures, calculator numbers, verification checklists and connection metadata. It uses `chrome.storage.local` for explicitly saved profiles and custom exclusions. Exclusions apply across pages and match exact, case-sensitive field names or IDs. **Clear stored data** removes both kinds of storage. Form values, file contents and form submission are left alone.
+The extension works locally. It uses `chrome.storage.session` for working profiles, pending captures, calculator numbers, verification checklists, form snapshots, checkpoints, and connection metadata. It uses `chrome.storage.local` for explicitly saved profiles and custom exclusions. Exclusions apply across pages and match exact, case-sensitive field names or IDs. **Clear stored data** removes both kinds of storage. Form values, file contents and form submission are left alone.
 
 ## Known limitations
 
@@ -83,4 +94,5 @@ The extension works locally. It uses `chrome.storage.session` for working profil
 | `features/calculator.js` | Number parsing, arithmetic, calculator controls and result copying. |
 | `features/references.js` | Profile and field management, capture assignment and explicit saves. |
 | `features/verification.js` | Field identification, value comparison and checklist controls. |
+| `features/form-differences.js` | Snapshot and checkpoint management, comparison, and form differences controls. |
 | `test-page.html` | Local fixture with fictional values, form controls and a layout change. |

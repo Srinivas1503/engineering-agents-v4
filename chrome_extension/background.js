@@ -1,11 +1,12 @@
 import {
   CALCULATOR_LIMIT, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage,
-  parseExclusions, referenceText, removePage, resetPageResults, saveExclusions,
+  parseExclusions, referenceText, removeFormSession, removePage, resetPageResults, saveExclusions,
   setCalculatorEntries, setPage, withoutReferenceDraft
 } from "./storage.js";
 import { MAX_NUMBER_TEXT, parseNumber } from "./features/calculator.js";
 import { getReferenceView, updateReferences } from "./features/references.js";
 import { addVerification, getVerificationView, updateVerification } from "./features/verification.js";
+import { readFormDifferences, updateFormDifferences } from "./features/form-differences.js";
 
 const CALCULATOR_MENU = "add-to-calculator";
 const REFERENCE_MENU = "save-reference";
@@ -72,6 +73,15 @@ async function handlePanelMessage(message) {
       return { status: "ok", ...await getVerificationView(await getConnectedPage(message)) };
     case "verification-update":
       return { status: await updateVerification(await getConnectedPage(message), message) };
+    case "form-difference-read":
+    case "form-difference-update": {
+      const page = await getConnectedPage(message);
+      const sendPage = request => sendToPage(message.tabId, page.documentId, request);
+      if (message.type === "form-difference-read") {
+        return { status: "ok", ...await readFormDifferences(page, message.tabId, sendPage) };
+      }
+      return { status: await updateFormDifferences(page, message, sendPage, getExclusions) };
+    }
     case "page-status":
     case "connect-page": {
       if (!Number.isInteger(message.windowId) || message.windowId < 0) return { status: "invalid" };
@@ -176,6 +186,7 @@ async function connectPage({ id: tabId, url }) {
   const reply = await sendToPage(tabId, documentId, { type: "connect" });
   if (reply?.status !== "connected") return { status: "connection-failed" };
   const previous = await getPage(tabId);
+  if (previous?.documentId !== documentId) await removeFormSession(tabId);
   await setPage(tabId, previous?.documentId === documentId ? withoutReferenceDraft(previous) : { documentId, result: null });
   return { status: "connected", result: null };
 }
