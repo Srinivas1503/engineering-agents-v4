@@ -53,6 +53,45 @@
         <button type="button" id="calculator-copy" disabled>Copy result</button>
         <p id="calculator-status" role="status"></p>
       </div>
+      <div id="references" hidden>
+        <fieldset id="reference-controls" aria-label="Reference profile controls">
+        <label for="reference-active">Active profile</label>
+        <select id="reference-active" disabled><option>Loading profiles…</option></select>
+        <p id="reference-storage"></p>
+        <form id="reference-profile">
+          <label for="reference-profile-name">New profile name</label>
+          <input id="reference-profile-name" autocomplete="off" spellcheck="false">
+          <div class="reference-actions">
+            <button type="submit">Create profile</button>
+            <button id="reference-rename" type="submit" disabled>Rename active</button>
+          </div>
+        </form>
+        <div class="reference-actions">
+          <button id="reference-persist" type="button" disabled>Save on this device</button>
+          <button id="reference-delete" type="button" disabled>Delete active profile</button>
+        </div>
+        <div id="reference-capture" hidden>
+          <h3>Highlighted text</h3>
+          <p id="reference-capture-text"></p>
+          <div class="reference-actions">
+            <button id="reference-use-capture" type="button" disabled>Use in field</button>
+            <button id="reference-discard" type="button">Discard</button>
+          </div>
+        </div>
+        <ul id="reference-fields" aria-label="Reference fields"></ul>
+        <form id="reference-field" hidden>
+          <label for="reference-field-name">Field name</label>
+          <input id="reference-field-name" autocomplete="off" spellcheck="false">
+          <label for="reference-value">Reference value</label>
+          <textarea id="reference-value" rows="2" autocomplete="off" spellcheck="false"></textarea>
+          <div class="reference-actions">
+            <button id="reference-save-field" type="submit">Add field</button>
+            <button id="reference-cancel-field" type="button" hidden>Cancel</button>
+          </div>
+        </form>
+        </fieldset>
+        <p id="reference-status" role="status"></p>
+      </div>
     </section>
     <section aria-labelledby="privacy-title">
       <h2 id="privacy-title">Privacy</h2>

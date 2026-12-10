@@ -1,6 +1,6 @@
 # Form Helper
 
-Form Helper is a read-only Chrome extension for working with webpages and online forms. The Calculator collects numbers from supported selections and manual entry. References, Verification, Form Differences and Scroll Map are upcoming sections.
+Form Helper is a read-only Chrome extension for working with webpages and online forms. Calculator collects numbers from supported selections and manual entry. References keeps named profiles with custom fields. Verification, Form Differences and Scroll Map are upcoming sections.
 
 ## Install in Chrome
 
@@ -19,7 +19,7 @@ Enter one number at a time. Examples include `-$1,245.50`, `€1.245,50`, `₹12
 ## Run the local test
 
 1. At `chrome://extensions`, open **Details** for Form Helper and turn on **Allow access to file URLs**. In Chrome, press **Ctrl+O** and open `test-page.html` from this project. Check that the address starts with `file:///`. With that tab active, click Form Helper's pinned toolbar icon and select **Connect to page**. If the panel was already open through Chrome's side panel menu, close it before clicking the toolbar icon.
-2. Switch among the five sections. Calculator should show its controls, and the remaining sections should show their planned phase.
+2. Switch among the five sections. Calculator and References should show their controls, and the remaining sections should show their planned phase.
 3. Highlight a number in an ordinary paragraph, right-click, and choose **Check selection eligibility**. Expect **Eligible page text** if Chrome supplies a verifiable source. Try selected text inside the Customer name input. Expect **Eligible form field** when Chrome retains a verifiable selection.
 4. Try the one-time code, card number and security code fixtures. When the menu is available and its source can be verified, expect **Excluded field**. A missing menu item or an unverifiable source is also possible, including for password and file controls. The check displays only an eligibility status.
 5. Check selected text in Internal note, then save `internal-note` or `internal_note` in **Additional field exclusions**. Saving should clear the previous eligibility result. Repeat the check and expect **Excluded field** when the source is verified. Reopen the panel to check that the setting persists. With panels open in two Chrome windows, edit the exclusions in one window and save a change from the other. The first panel should keep its unsaved edit.
@@ -35,16 +35,26 @@ Enter one number at a time. Examples include `-$1,245.50`, `€1.245,50`, `₹12
 4. Try a blank entry, `12,50`, and highlighting `12 and 18`. Confirm the calculator refuses them. Try the one-time code, security code, and CSS-masked fixture values, then exclude `unit_total` in the privacy settings and retry that field. The calculator should stay unchanged in each exclusion case.
 5. Type a draft number without adding it and choose **Clear stored data**. The draft, saved numbers, and result should clear.
 
+### Reference profile checks
+
+1. Open **References**. Create two fictional profiles, switch between them using **Active profile**, and rename one. On each profile, add a field and try editing and removing it. Enter `0042` as a manual value and confirm that it keeps the leading zeros.
+2. Connect to the local fixture. Highlight `Avery Example` from **Customer details**, choose **Save as Reference Value** from the context menu, and open **References**. Choose **Use in field**, enter a field name, and add it. Repeat with a different selection and switch tabs while editing the captured value. The editor should reset and the original field should stay unchanged. Return to the source tab and discard the unassigned capture. Reloading the source page also discards it.
+3. Try selecting a fictional security code or an excluded field. No new highlighted text should appear in References.
+4. Click **Save on this device** for one profile. Then edit it again and leave that change unsaved. Close all Chrome windows and restart Chrome. Confirm that the saved copy returns and the temporary profile and unsaved edit are gone. Delete the saved profile and restart Chrome again to confirm it stays deleted.
+5. Reopen the calculator and check that capturing and calculating still work. Both menus use the same page connection and exclusions. If the local fixture cannot connect, check the file URL settings in step 1 of **Run the local test**.
+
+Profiles and field names must be unique within their lists, ignoring case. References supports up to 30 profiles and 40 fields per profile. Names can contain up to 100 characters and values up to 1,500. A highlighted value stays pending until you put it in a field. **Save on this device** saves the active profile as it stands. Later edits stay temporary until you save again.
+
 ## Permissions and privacy
 
 | Permission | Purpose |
 | --- | --- |
 | `sidePanel` | Display Form Helper in Chrome's side panel. |
 | `activeTab`, `scripting` | Connect an explicitly authorized tab by injecting the content script on demand. |
-| `contextMenus` | Offer Add to Calculator and the selection eligibility check. |
-| `storage` | Keep calculator entries and connection status for the browser session and persist custom exclusions. |
+| `contextMenus` | Offer Add to Calculator, Save as Reference Value and the selection eligibility check. |
+| `storage` | Keep calculator entries, connections and working references for the session. Store explicitly saved profiles and custom exclusions locally. |
 
-The extension works locally. It stores calculator numbers and connection metadata in `chrome.storage.session`, and saves custom exclusions in `chrome.storage.local`. Exclusions apply across pages and match exact, case-sensitive field names or IDs. **Clear stored data** removes both. Only a verified and eligible selection can reach the calculator, and only its parsed number is saved. Form values, file contents and form submission are left alone.
+The extension works locally. It uses `chrome.storage.session` for working profiles, the active profile, pending captures, calculator numbers and connection metadata. It uses `chrome.storage.local` for explicitly saved profiles and custom exclusions. Exclusions apply across pages and match exact, case-sensitive field names or IDs. **Clear stored data** removes both kinds of storage. Form values, file contents and form submission are left alone.
 
 ## Known limitations
 
@@ -60,4 +70,5 @@ The extension works locally. It stores calculator numbers and connection metadat
 | `content.js`, `storage.js` | Document connection, source eligibility and reusable field exclusions, plus validated storage. |
 | `sidepanel.html`, `sidepanel.css`, `sidepanel.js` | Panel navigation, connection status and privacy controls. |
 | `features/calculator.js` | Number parsing, arithmetic, calculator controls and result copying. |
+| `features/references.js` | Profile and field management, capture assignment and explicit saves. |
 | `test-page.html` | Local fixture with fictional values, form controls and a layout change. |

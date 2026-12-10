@@ -1,11 +1,14 @@
 import {
-  CALCULATOR_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, parseExclusions,
-  removePage, resetPageResults, saveExclusions, setCalculatorEntries, setPage
+  CALCULATOR_LIMIT, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage,
+  parseExclusions, referenceText, removePage, resetPageResults, saveExclusions,
+  setCalculatorEntries, setPage
 } from "./storage.js";
 import { MAX_NUMBER_TEXT, parseNumber } from "./features/calculator.js";
+import { getReferenceView, updateReferences } from "./features/references.js";
 
 const CHECK_MENU = "check-selection";
 const CALCULATOR_MENU = "add-to-calculator";
+const REFERENCE_MENU = "save-reference";
 const panelUrl = chrome.runtime.getURL("sidepanel.html");
 let pending = Promise.resolve();
 
@@ -20,7 +23,10 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
   chrome.contextMenus.removeAll(() => {
     if (chrome.runtime.lastError) return;
-    for (const [id, title] of [[CHECK_MENU, "Check selection eligibility"], [CALCULATOR_MENU, "Add to Calculator"]]) {
+    for (const [id, title] of [
+      [CHECK_MENU, "Check selection eligibility"], [CALCULATOR_MENU, "Add to Calculator"],
+      [REFERENCE_MENU, "Save as Reference Value"]
+    ]) {
       chrome.contextMenus.create({
         id, title,
         contexts: ["selection"],
@@ -54,6 +60,13 @@ async function handlePanelMessage(message) {
       return { status: "ok" };
     case "calculator-update":
       return { status: await updateCalculator(message) };
+    case "references-read": {
+      const view = await getReferenceView();
+      const page = await getReferencePage(message);
+      return { status: "ok", ...view, draft: page?.referenceDraft ?? null };
+    }
+    case "references-update":
+      return { status: await handleReferenceUpdate(message) };
     case "page-status":
     case "connect-page": {
       if (!Number.isInteger(message.windowId) || message.windowId < 0) return { status: "invalid" };
@@ -72,6 +85,34 @@ async function handlePanelMessage(message) {
     default:
       return { status: "invalid" };
   }
+}
+
+async function getReferencePage({ windowId, tabId }) {
+  if (!Number.isInteger(windowId) || windowId < 0 || !Number.isInteger(tabId) || tabId < 0) return null;
+  const [tab] = await chrome.tabs.query({ active: true, windowId });
+  if (tab?.id !== tabId) return null;
+  const page = await getPage(tabId);
+  if (!page?.referenceDraft) return null;
+  const reply = await sendToPage(tabId, page.documentId, { type: "page-status" });
+  if (reply?.status === "connected") return page;
+  await removePage(tabId);
+  return null;
+}
+
+async function handleReferenceUpdate(message) {
+  if (message.action !== "discard" && (message.action !== "set-field" || !Object.hasOwn(message, "draftId"))) {
+    return updateReferences(message);
+  }
+
+  const page = await getReferencePage(message);
+  if (!page || page.referenceDraft.id !== message.draftId) return "missing-draft";
+  if (message.action === "discard") {
+    await setPage(message.tabId, { documentId: page.documentId, result: null });
+    return "ok";
+  }
+  return updateReferences(message, {
+    tabId: message.tabId, documentId: page.documentId, text: page.referenceDraft.text
+  });
 }
 
 async function updateCalculator({ action, id, text }) {
@@ -142,7 +183,8 @@ async function sendToPage(tabId, documentId, message) {
 }
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  const capture = info.menuItemId === CALCULATOR_MENU;
+  const reference = info.menuItemId === REFERENCE_MENU;
+  const capture = reference || info.menuItemId === CALCULATOR_MENU;
   if ((!capture && info.menuItemId !== CHECK_MENU) || !Number.isInteger(tab?.id)) return;
   const tabId = tab.id;
   const mainFrame = info.frameId === 0 || (info.frameId === undefined && info.frameUrl === undefined);
@@ -152,25 +194,40 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     if (!page) return;
     // An invalid source or unreadable rules still consume the pending gesture.
     const exclusions = pageUrl ? await getExclusions().catch(() => null) : null;
+    const maxLength = reference ? REFERENCE_TEXT_LIMIT : MAX_NUMBER_TEXT;
     const reply = await sendToPage(tabId, page.documentId, {
-      type: capture ? "read-selection" : "check-selection", pageUrl, exclusions, maxLength: MAX_NUMBER_TEXT
+      type: capture ? "read-selection" : "check-selection", pageUrl, exclusions, maxLength
     });
     let result = ["page-text", "field", "excluded"].includes(reply?.result)
       ? reply.result : "unknown";
     if (capture && (result === "page-text" || result === "field")) {
-      result = await captureNumber(reply.text, info);
+      const text = reply.text;
+      if (typeof text !== "string" || text.length > maxLength) {
+        result = reference ? "reference-invalid" : "calculator-invalid";
+      } else if (!matchesSelection(text, info, maxLength)) {
+        result = "unknown";
+      } else if (reference) {
+        const value = referenceText(text);
+        if (!value?.trim()) result = "reference-invalid";
+        else {
+          await setPage(tabId, { ...page, result: "reference-staged", referenceDraft: { id: crypto.randomUUID(), text: value } });
+          return;
+        }
+      } else {
+        result = await captureNumber(text);
+      }
     }
-    if (result !== page.result) await setPage(tabId, { documentId: page.documentId, result });
+    if (result !== page.result) await setPage(tabId, { ...page, result });
   }).catch(() => {});
 });
 
-async function captureNumber(text, info) {
-  if (typeof text !== "string" || text.length > MAX_NUMBER_TEXT) return "calculator-invalid";
+function matchesSelection(text, info, limit) {
   // The browser payload only corroborates an already eligible DOM selection.
   const selected = info.selectionText;
-  if (typeof selected !== "string" || selected.length > MAX_NUMBER_TEXT || text.trim() !== selected.trim()) {
-    return "unknown";
-  }
+  return typeof selected === "string" && selected.length <= limit && text.trim() === selected.trim();
+}
+
+async function captureNumber(text) {
   const result = await updateCalculator({ action: "add", text }).catch(() => "error");
   if (result === "ok") return "calculator-added";
   if (result === "list-full") return "calculator-full";

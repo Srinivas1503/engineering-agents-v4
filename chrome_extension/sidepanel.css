@@ -78,3 +78,39 @@ textarea {
 #calculator-operation { margin-inline-start: 4px; }
 .calculator-operation { margin-top: 12px; }
 #calculator-result, #calculator-list span { overflow-wrap: anywhere; }
+
+#reference-controls {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+#references input, #reference-active {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.reference-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 6px;
+}
+
+#reference-fields { padding-inline-start: 1.2rem; }
+#reference-fields li { margin-block: 8px; }
+#reference-fields strong, #reference-fields span { display: block; }
+#reference-fields button { margin-inline-end: 6px; }
+#reference-fields span, #reference-capture-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#reference-capture {
+  border-block: 1px solid GrayText;
+  padding-block: 8px;
+}
+
+#reference-capture h3 { margin: 0; font-size: 1rem; }
