@@ -136,3 +136,52 @@ textarea {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+#scroll-map {
+  --map-heading: #3e77be;
+  --map-paragraph: #6e7988;
+  --map-field: #ac6743;
+  --map-unviewed: color-mix(in srgb, CanvasText 6%, Canvas);
+  --map-viewed: color-mix(in srgb, Highlight 22%, Canvas);
+}
+
+#scroll-map-image {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: clamp(180px, 52vh, 400px);
+  border: 1px solid GrayText;
+  border-radius: 5px;
+  background: var(--map-unviewed);
+  cursor: pointer;
+}
+
+#scroll-map .heading { --legend-color: var(--map-heading); fill: var(--map-heading); }
+#scroll-map .paragraph { --legend-color: var(--map-paragraph); fill: var(--map-paragraph); }
+#scroll-map .field { --legend-color: var(--map-field); fill: var(--map-field); }
+#scroll-map .viewed { --legend-color: var(--map-viewed); }
+#scroll-map .unviewed { --legend-color: var(--map-unviewed); }
+#scroll-map-coverage { fill: var(--map-viewed); }
+#scroll-map-viewport {
+  fill: none;
+  stroke: Highlight;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.scroll-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-block: 8px;
+}
+
+.scroll-map-legend span::before {
+  content: "";
+  display: inline-block;
+  width: .65em;
+  height: .65em;
+  margin-inline-end: .3em;
+  border: 1px solid GrayText;
+  background: var(--legend-color);
+}

@@ -15,12 +15,13 @@
 | Phase 4 review | Complete, 2026-12-10 | Made excessive or malformed label hints require manual choice, kept that choice through checklist refreshes, and made case and whitespace option updates independent. Rejected incomplete stored matches, excluded masked sources before label metadata reads, and limited field-picker data to checklists with unresolved items. |
 | Phase 5 · Form Difference Checker and Checkpoints | Implemented, 2026-12-10 | Added form selection, initial snapshots, named timestamped checkpoints, on-demand comparisons, navigation, deletion and reset. Sessions are temporary and scoped to the tab, document and form. |
 | Phase 5 review | Complete, 2026-12-10 | Prevented false changes when dropdown options are rebuilt, distinguished valid blank-valued choices from placeholders, and included the owning form in control identity. Navigation checks only the target for exclusions and visibility. Reopening the already active panel avoids redundant discovery. |
+| Phase 6 · Scroll Map | Implemented, 2026-12-10 | Added a document-scoped SVG schematic, viewport and progress, viewed coverage, map navigation, layout refresh, and observer cleanup. The map uses geometry only and keeps coverage in memory. |
+| Phase 6 review | Complete, 2026-12-10 | Preserved the live map during same-document reconnects, paused tracking when the side panel is hidden, and clipped geometry at vertically clipping containers. Coalesced mutation bursts, skipped duplicate viewport updates, and updated the viewport and viewed shading without rebuilding SVG nodes. |
 
 ## Pending phases
 
 | Phase | Work | Status |
 | --- | --- | --- |
-| 6 | Scroll Map | Pending |
 | 7 | Integration, security, performance and compatibility testing | Pending |
 
 ## Testing results
@@ -39,8 +40,10 @@
 | Automated Phase 4 review checks | Passed 109 assertions with mocked Chrome, storage and DOM APIs. Covered ambiguous and oversized hints, invalid option requests, manual selection through refresh, malformed stored results, masked sources, checklist lifecycle, cross-tab invalidation, and calculator and reference capture regressions. |
 | Automated Phase 5 checks | Passed 96 assertions across two dependency-free JavaScript runs. Covered supported control types, on-demand reads, changed and unpaired fields, checkpoint creation and comparison, deletion, reset, navigation, excluded fields, tab isolation, route changes, simulated worker restart, and panel behavior. Regression checks covered calculator, reference and verification capture, permissions, and full privacy clearing. |
 | Automated Phase 5 review checks | Passed 80 assertions across two dependency-free JavaScript runs using mocked Chrome and DOM APIs. Rechecked checkpoint and session behavior, unavailable fields, exclusions and prior capture features. Added cases for rebuilt and duplicate choices, blank-valued options versus placeholders, hidden navigation targets, target-only metadata checks, and avoiding duplicate discovery. |
+| Automated Phase 6 checks | Passed 79 assertions across two dependency-free JavaScript runs with mocked Chrome, DOM and SVG APIs. Covered long and short documents, form-field exclusion, geometry, scroll coalescing without rescans, viewed gaps, layout resets, click and keyboard navigation, tab isolation, hide and teardown, worker recreation, and prior-phase capture and storage behavior. |
+| Automated Phase 6 review checks | Passed 74 assertions across two dependency-free JavaScript runs using mocked Chrome, DOM and SVG APIs. Rechecked geometry and privacy, coverage, mouse and keyboard navigation, observer cleanup, document isolation, worker restart and earlier-phase capture. Added cases for clipped elements, mutation debounce, duplicate update suppression, same-document reconnects, and a hidden side panel. |
 | Manual Chrome tests | Not run. No browser session was available within the project scope. [README.md](README.md) contains the manual checks. |
-| Untested scenarios | Unpacked Chrome installation, actual toolbar and file URL permissions, native context-menu capture, native form-control reads and scrolling, Chrome worker and browser lifecycle, native clipboard access, visual rendering, and native form submission. Phases 6–7 are pending. |
+| Untested scenarios | Unpacked Chrome installation, actual toolbar and file URL permissions, native context-menu capture, native form-control reads and scrolling, native layout observers and SVG rendering, Chrome worker and browser lifecycle, native clipboard access, and native form submission. Phase 7 is pending. |
 
 ## Phase 1 acceptance
 
@@ -94,9 +97,18 @@
 | Keep independent temporary sessions and reject stale forms | Passed automated tab isolation, form replacement, route and reload invalidation, simulated restart and privacy clearing. |
 | Preserve normal form values and submission | The content script uses on-demand reads and scrolling and registers no form submit listener. Actual submission with the extension enabled and disabled remains pending in Chrome. |
 
+## Phase 6 acceptance
+
+| Criterion | Status |
+| --- | --- |
+| Schematic headings, paragraphs and eligible fields in the main scroll container | Passed mocked DOM and SVG checks on a long document with form controls and exclusions. Native Chrome rendering remains pending. |
+| Show and hide, navigate, and update viewport, progress, viewed and unviewed areas | Passed simulated mouse, keyboard, scroll and lifecycle checks, including a short document and a jump across an unviewed gap. |
+| Refresh when layout changes without scanning the DOM on ordinary scroll | Passed mocked resize, mutation and clipping checks. Scroll updates did not trigger geometry scans or replace the viewport node. Native layout behavior remains pending. |
+| Detach listeners and observers when tracking stops | Passed checks for hiding the map or panel, switching tabs, route changes and privacy clearing. Same-document reconnecting preserves the live map. Actual Chrome port lifecycle remains pending. |
+
 ## Known issues and open decisions
 
 - Calculator, reference and verification capture require Chrome’s selected text to match the eligible DOM selection. Capture is limited to connected main documents and rejects unclear sources, missing page URLs and selections spanning multiple text nodes. Native Chrome capture is pending verification.
 - Field exclusions use exact, case-sensitive IDs and names, plus best-effort detection from field types, labels and metadata. Chrome may suppress the selection menu for some control types.
 - Form comparison targets an explicitly selected standard HTML form in the main document. A rebuilt form or field receives a new identity. Scope changes without DOM or URL changes can be indistinguishable from ordinary edits.
-- Calculator conventions, explicit profile saves and document-scoped checklists are documented in [README.md](README.md). Scroll coverage behavior remains open for its phase.
+- Scroll Map tracks the main document. It uses sampled viewport coverage and resets it when the schematic or document height changes. Nested scrollers and fixed or sticky elements are outside the map.

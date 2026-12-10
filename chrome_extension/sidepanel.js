@@ -3,6 +3,7 @@ import { calculatorErrors, setupCalculator } from "./features/calculator.js";
 import { setupReferences } from "./features/references.js";
 import { setupVerification } from "./features/verification.js";
 import { setupFormDifferences } from "./features/form-differences.js";
+import { setupScrollMap } from "./features/scroll-map.js";
 
 const connectButton = document.querySelector("#connect");
 const pageStatus = document.querySelector("#page-status");
@@ -16,17 +17,13 @@ let activeTabId;
 let savedExclusions = "";
 exclusionsInput.maxLength = MAX_EXCLUSIONS_TEXT;
 
-const phases = {
-  "scroll-map": 6
-};
-
 const navigation = document.querySelectorAll("[data-section]");
 const calculator = document.querySelector("#calculator");
 const references = document.querySelector("#references");
 const verification = document.querySelector("#verification");
 const differences = document.querySelector("#form-differences");
+const scrollMap = document.querySelector("#scroll-map");
 const sectionTitle = document.querySelector("#section-title");
-const sectionStatus = document.querySelector("#section-status");
 for (const button of navigation) {
   button.addEventListener("click", () => {
     for (const item of navigation) item.removeAttribute("aria-current");
@@ -38,8 +35,8 @@ for (const button of navigation) {
     verification.hidden = section !== "verification";
     differences.hidden = section !== "differences";
     formPanel.setOpen(!differences.hidden);
-    sectionStatus.hidden = !Object.hasOwn(phases, section);
-    if (!sectionStatus.hidden) sectionStatus.textContent = `Planned for Phase ${phases[section]}.`;
+    scrollMap.hidden = section !== "scroll-map";
+    scrollMapPanel.setOpen(!scrollMap.hidden);
   });
 }
 
@@ -54,6 +51,7 @@ async function send(message) {
 const referencePanel = setupReferences(send, () => ({ windowId, tabId: activeTabId }));
 const verificationPanel = setupVerification(send, () => ({ windowId, tabId: activeTabId }));
 const formPanel = setupFormDifferences(send, () => ({ windowId, tabId: activeTabId }));
+const scrollMapPanel = setupScrollMap(send, () => ({ windowId, tabId: activeTabId }));
 
 async function refreshPage(type = "page-status") {
   const request = ++pageRequest;
@@ -142,8 +140,9 @@ clearButton.addEventListener("click", async () => {
     referencePanel.reset();
     verificationPanel.clearPage();
     formPanel.clearPage();
+    scrollMapPanel.clearPage();
     settingsStatus.textContent = "Stored data cleared.";
-    await Promise.all([refreshPage(), referencePanel.refresh(), verificationPanel.refresh(), formPanel.refresh()]);
+    await Promise.all([refreshPage(), referencePanel.refresh(), verificationPanel.refresh(), formPanel.refresh(), scrollMapPanel.refresh()]);
   } else {
     settingsStatus.textContent = "Could not clear all stored data. Try again.";
   }
@@ -160,6 +159,7 @@ chrome.tabs.onActivated.addListener(info => {
   referencePanel.refresh();
   verificationPanel.refresh();
   formPanel.refresh();
+  scrollMapPanel.refresh();
 });
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
   if (removedTabId !== activeTabId) return;
@@ -171,6 +171,7 @@ chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
   referencePanel.refresh();
   verificationPanel.refresh();
   formPanel.refresh();
+  scrollMapPanel.refresh();
 });
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (tab.windowId === windowId && tab.active && (change.status || change.url !== undefined)) refreshPage();
@@ -181,6 +182,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     verificationPanel.refresh();
     formPanel.clearPage();
     formPanel.refresh();
+    scrollMapPanel.clearPage();
   }
 });
 chrome.storage.onChanged.addListener((changes, area) => {
