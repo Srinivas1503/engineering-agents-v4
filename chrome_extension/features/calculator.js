@@ -26,7 +26,8 @@ export function parseNumber(input) {
 
   const negative = accounting || signBefore === "-" || signAfter === "-";
   const magnitude = Number(normalized);
-  if (!Number.isFinite(magnitude) || (magnitude === 0 && /[1-9]/.test(normalized))) {
+  if (!Number.isFinite(magnitude) || (Number.isInteger(magnitude) && !Number.isSafeInteger(magnitude))
+    || (magnitude === 0 && /[1-9]/.test(normalized))) {
     return { error: "out-of-range" };
   }
   return { value: negative && magnitude !== 0 ? -magnitude : magnitude };
