@@ -17,12 +17,12 @@
 | Phase 5 review | Complete, 2026-12-10 | Prevented false changes when dropdown options are rebuilt, distinguished valid blank-valued choices from placeholders, and included the owning form in control identity. Navigation checks only the target for exclusions and visibility. Reopening the already active panel avoids redundant discovery. |
 | Phase 6 · Scroll Map | Implemented, 2026-12-10 | Added a document-scoped SVG schematic, viewport and progress, viewed coverage, map navigation, layout refresh, and observer cleanup. The map uses geometry only and keeps coverage in memory. |
 | Phase 6 review | Complete, 2026-12-10 | Preserved the live map during same-document reconnects, paused tracking when the side panel is hidden, and clipped geometry at vertically clipping containers. Coalesced mutation bursts, skipped duplicate viewport updates, and updated the viewport and viewed shading without rebuilding SVG nodes. |
+| Phase 7 · Integration, security and compatibility review | Complete within project scope, 2026-12-10 | Reviewed all requirements and acceptance criteria. Tightened gesture-time sensitive-field checks, restricted local storage to trusted extension contexts, preserved snapshots when exclusion membership is unchanged, rejected integers that would silently round, and finished the fixture and acceptance checklist. Live Chrome acceptance is pending. |
+| Phase 7 follow-up review | Complete within project scope, 2026-12-10 | Bounded replies from stalled pages, rejected expired capture and navigation requests in the content script, and preserved session records through transient response timeouts. Local profiles and exclusion settings now wait for trusted-context access before reads or writes. |
 
-## Pending phases
+## Final status
 
-| Phase | Work | Status |
-| --- | --- | --- |
-| 7 | Integration, security, performance and compatibility testing | Pending |
+All seven implementation and review phases are complete within the project scope. The automated acceptance evidence below does not establish native Chrome behavior. Run the [final manual checklist](README.md#final-manual-acceptance-checklist) before signing off on browser compatibility.
 
 ## Testing results
 
@@ -42,8 +42,10 @@
 | Automated Phase 5 review checks | Passed 80 assertions across two dependency-free JavaScript runs using mocked Chrome and DOM APIs. Rechecked checkpoint and session behavior, unavailable fields, exclusions and prior capture features. Added cases for rebuilt and duplicate choices, blank-valued options versus placeholders, hidden navigation targets, target-only metadata checks, and avoiding duplicate discovery. |
 | Automated Phase 6 checks | Passed 79 assertions across two dependency-free JavaScript runs with mocked Chrome, DOM and SVG APIs. Covered long and short documents, form-field exclusion, geometry, scroll coalescing without rescans, viewed gaps, layout resets, click and keyboard navigation, tab isolation, hide and teardown, worker recreation, and prior-phase capture and storage behavior. |
 | Automated Phase 6 review checks | Passed 74 assertions across two dependency-free JavaScript runs using mocked Chrome, DOM and SVG APIs. Rechecked geometry and privacy, coverage, mouse and keyboard navigation, observer cleanup, document isolation, worker restart and earlier-phase capture. Added cases for clipped elements, mutation debounce, duplicate update suppression, same-document reconnects, and a hidden side panel. |
+| Final automated checks | Passed 170 assertions across two dependency-free JavaScript runs. The worker and content run passed 144 checks covering manifest resources and imports, all five modules, gesture-time and current exclusions, trusted storage access, cross-tab and document isolation, simulated worker and browser restart, local-only state, and privacy clearing. The side panel and fixture run passed 26 checks covering section navigation, mocked clipboard access, safe literal rendering, checklist and form controls, map navigation, and the fixture replacement controls. The fixture's GET submission was checked by code inspection. |
+| Phase 7 follow-up automated checks | Passed 82 assertions using mocked Chrome APIs and simulated timers. Covered local storage permission denial and recovery, a stalled tab releasing the shared worker queue, expiry of delayed capture and navigation requests, preservation of page and form state after a timeout, privacy clearing with delayed teardown, and earlier-phase capture, comparison and storage regressions. |
 | Manual Chrome tests | Not run. No browser session was available within the project scope. [README.md](README.md) contains the manual checks. |
-| Untested scenarios | Unpacked Chrome installation, actual toolbar and file URL permissions, native context-menu capture, native form-control reads and scrolling, native layout observers and SVG rendering, Chrome worker and browser lifecycle, native clipboard access, and native form submission. Phase 7 is pending. |
+| Untested scenarios | Native unpacked installation, toolbar and file URL permissions, native context-menu and clipboard behavior, native form controls and submission, real Chrome worker and browser lifecycles, and actual map rendering, layout observers and scrolling. No Chrome version is recorded because the native run was unavailable. |
 
 ## Phase 1 acceptance
 
@@ -105,6 +107,20 @@
 | Show and hide, navigate, and update viewport, progress, viewed and unviewed areas | Passed simulated mouse, keyboard, scroll and lifecycle checks, including a short document and a jump across an unviewed gap. |
 | Refresh when layout changes without scanning the DOM on ordinary scroll | Passed mocked resize, mutation and clipping checks. Scroll updates did not trigger geometry scans or replace the viewport node. Native layout behavior remains pending. |
 | Detach listeners and observers when tracking stops | Passed checks for hiding the map or panel, switching tabs, route changes and privacy clearing. Same-document reconnecting preserves the live map. Actual Chrome port lifecycle remains pending. |
+
+## Phase 7 acceptance
+
+| Requirement area | Automated or review evidence | Manual Chrome acceptance pending |
+| --- | --- | --- |
+| Unpacked MV3 extension, side panel and three context actions | Manifest resources and module paths resolved. All five sections and the three menu registrations passed mocked tests. | Open unpacked, exercise the toolbar, verify context menu actions and unsupported-page messages. |
+| Calculator | Format validation, seven operations, operand order, manual and cross-tab input, edit, removal, clearing and mocked clipboard passed. | Capture native selections from webpage text and a supported input in different tabs. Paste a copied result. |
+| References | Creation, rename, selection, field edits, capture assignment, explicit saves and simulated restart passed. | Verify actual menu capture and saved and temporary profile behavior after a full browser restart. |
+| Verification | Exact and normalized matches, leading zeros, missing and ambiguous references, manual choice, counts, and invalidation across tabs passed. | Confirm native label or input-name evidence and manual fallback in Chrome. |
+| Form Differences and Checkpoints | Supported fields, exclusions, snapshots, named and timestamped checkpoints, previous and current values, stale-field rejection, navigation and reset passed in mocks. | Check native field states and scrolling, and exercise the fixture’s same-URL field and form replacement controls. |
+| Scroll Map | Long and short mock pages, geometry, click and keyboard navigation, viewed coverage, layout changes, no ordinary scroll rescans, and cleanup passed. | Verify native SVG, observer and port behavior across resize, tab switch, close and reopen. |
+| Local data, minimum permissions and safe rendering | Protected values stayed unread when identifying metadata changed after right-click. Markup-like values rendered as text. Simulated trusted-context denial prevented reads and writes, and retry recovered after access became available. | Check exclusions in Chrome’s native controls and inspect storage and permissions after saving and clearing. |
+| Session isolation and lifecycle | Mocked tests covered tab and document boundaries, same-document reconnect, worker recreation, browser-session clearing, recovery after a response timeout, and full privacy reset during stalled teardown. | Verify actual worker suspension and Chrome restart, and run two-tab and reload checks. |
+| Read-only behavior and form submission | The content script has no form submission listener or form-value writes. The fixture uses a native local GET form, and its replacement script has no submit handler. | Submit the same fictional form values with the extension enabled and disabled and compare behavior. |
 
 ## Known issues and open decisions
 

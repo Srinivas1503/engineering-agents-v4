@@ -26,6 +26,18 @@ const verificationReasons = {
   "exclusions-changed": "not-verified"
 };
 
+let localAccess;
+
+export function prepareLocalStorage() {
+  if (!localAccess) {
+    localAccess = chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" }).catch(error => {
+      localAccess = undefined;
+      throw error;
+    });
+  }
+  return localAccess;
+}
+
 export function referenceName(value) {
   if (typeof value !== "string") return null;
   const name = value.trim();
@@ -61,6 +73,7 @@ function validateProfiles(profiles) {
 }
 
 export async function getReferenceState() {
+  await prepareLocalStorage();
   const [local, session] = await Promise.all([
     chrome.storage.local.get(SAVED_PROFILES_KEY), chrome.storage.session.get(REFERENCES_KEY)
   ]);
@@ -104,7 +117,8 @@ export function withoutReferenceDraft({ referenceDraft, ...page }) {
   return { ...page, result: null };
 }
 
-export function saveReferenceProfiles(profiles) {
+export async function saveReferenceProfiles(profiles) {
+  await prepareLocalStorage();
   return chrome.storage.local.set({ [SAVED_PROFILES_KEY]: profiles });
 }
 
@@ -121,6 +135,7 @@ export function parseExclusions(text) {
 }
 
 export async function getExclusions() {
+  await prepareLocalStorage();
   const stored = (await chrome.storage.local.get(EXCLUSIONS_KEY))[EXCLUSIONS_KEY];
   if (stored === undefined) return [];
   if (Array.isArray(stored) && stored.length <= MAX_EXCLUSIONS && stored.every(isIdentifier)) return stored;
@@ -128,7 +143,8 @@ export async function getExclusions() {
   throw new Error("Invalid field exclusions");
 }
 
-export function saveExclusions(identifiers) {
+export async function saveExclusions(identifiers) {
+  await prepareLocalStorage();
   return chrome.storage.local.set({ [EXCLUSIONS_KEY]: identifiers });
 }
 

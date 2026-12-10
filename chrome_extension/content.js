@@ -6,7 +6,8 @@
   const editableSelector = "[contenteditable], [role='textbox']";
   const ignoredLabelSelector = "input, textarea, select, button, script, style, " + editableSelector;
   const inputTypes = new Set(["text", "search", "email", "tel", "url", "number", "checkbox", "radio"]);
-  const sensitiveWords = /\b(password|passwd|passcode|pwd|otp|totp|pin|(?:cvc|cvv|ccv)2?|csc|cid|one time (code|password)|(?:verification|authentication|security|2fa|mfa) code|credit card|debit card|payment card|(?:card|cc) (number|num|no|holder|name|exp|expiry|expiration|code|pin|verification value)|cardholder|cardnumber|ccnumber|ccnum|ccno|pan)\b/i;
+  const sensitiveWords = /\b(password|passwd|passcode|pwd|otp|totp|pin|cvc|cvv|ccv|csc|cid|one time (code|password)|(?:verification|authentication|security|2fa|mfa) code|credit card|debit card|payment card|(?:card|cc) (number|num|no|holder|name|exp|expiry|expiration|code|pin|verification value)|cardholder|cardnumber|ccnumber|ccnum|ccno|pan)\d*\b/i;
+  const noCustomExclusions = new Set();
   let connectedUrl;
   let context;
   const elementIds = new WeakMap();
@@ -53,12 +54,12 @@
   function isExcludedField(field, excludedIdentifiers) {
     if (!field?.matches(fieldSelector)) return true;
     if (field.matches("input") && !inputTypes.has(field.type)) return true;
-    if ([field.id, field.getAttribute("name")].some(id => id && excludedIdentifiers.has(id))) return true;
+    if (fieldIdentifiers(field).some(id => excludedIdentifiers.has(id))) return true;
     if (isMasked(field)) return true;
 
     const autocomplete = (field.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/);
     if (autocomplete.some(token => token.startsWith("cc-")
-      || ["current-password", "new-password", "one-time-code"].includes(token))) return true;
+      || ["username", "current-password", "new-password", "one-time-code"].includes(token))) return true;
 
     const metadata = ["id", "name", "placeholder", "title"].map(attribute => field.getAttribute(attribute) || "");
     metadata.push(...fieldLabels(field));
@@ -66,6 +67,14 @@
       .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
       .replace(/([a-z\d])([A-Z])/g, "$1 $2")
       .replace(/[^\p{L}\p{N}]+/gu, " ")));
+  }
+
+  function fieldIdentifiers(field) {
+    return [field.id, field.getAttribute("name")].filter(Boolean);
+  }
+
+  function selectionField(source) {
+    return source.field ?? source.node?.parentElement?.closest("label")?.control ?? null;
   }
 
   function selectionSource(target) {
@@ -88,9 +97,15 @@
   function rememberContext(event) {
     if (!event.isTrusted) return;
     const target = event.composedPath()[0];
-    context = target instanceof Element
-      ? { target, source: selectionSource(target), url: location.href, time: performance.now() }
-      : null;
+    const source = target instanceof Element ? selectionSource(target) : null;
+    context = null;
+    if (!source) return;
+    const field = selectionField(source);
+    context = {
+      target, source, field, url: location.href, time: performance.now(),
+      identifiers: field ? fieldIdentifiers(field) : [],
+      excluded: (field && isExcludedField(field, noCustomExclusions)) || isMasked(source.node?.parentElement)
+    };
   }
 
   function checkSelection(pageUrl, identifiers, maxLength, includeHints) {
@@ -105,9 +120,10 @@
     const source = selectionSource(observed.target);
     if (!source) return { result: "unknown" };
     const exclusions = new Set(identifiers);
+    const field = selectionField(source);
+    if (field !== observed.field) return { result: "unknown" };
+    if (observed.excluded || observed.identifiers.some(id => exclusions.has(id))) return { result: "excluded" };
     if (source.field) {
-      const field = source.field;
-      if (field !== observed.source.field) return { result: "unknown" };
       if (isExcludedField(field, exclusions)) return { result: "excluded" };
       if (document.activeElement !== field || !Number.isInteger(source.start) || !Number.isInteger(source.end)
         || source.end <= source.start || source.start !== observed.source.start
@@ -118,9 +134,8 @@
     if (source.node !== observed.source.node || source.start !== observed.source.start
       || source.end !== observed.source.end) return { result: "unknown" };
     const element = source.node.parentElement;
-    const labeledField = element?.closest("label")?.control;
-    if (isMasked(element) || (labeledField && isExcludedField(labeledField, exclusions))) return { result: "excluded" };
-    return selectionReply("page-text", source, maxLength, includeHints, labeledField);
+    if (isMasked(element) || (field && isExcludedField(field, exclusions))) return { result: "excluded" };
+    return selectionReply("page-text", source, maxLength, includeHints, field);
   }
 
   function selectionReply(result, { field, node, start, end }, maxLength, includeHints, labeledField) {
@@ -491,6 +506,10 @@
 
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== chrome.runtime.id || sender.tab) return;
+    if (message?.expiresAt !== undefined && (!Number.isFinite(message.expiresAt) || Date.now() >= message.expiresAt)) {
+      respond({ status: "timeout" });
+      return;
+    }
     switch (message?.type) {
       case "connect":
         if (connectedUrl === location.href) context = null;

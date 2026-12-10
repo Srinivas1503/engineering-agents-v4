@@ -1,6 +1,6 @@
 import {
   CALCULATOR_LIMIT, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage,
-  parseExclusions, referenceText, removeFormSession, removePage, resetPageResults, saveExclusions,
+  parseExclusions, prepareLocalStorage, referenceText, removeFormSession, removePage, resetPageResults, saveExclusions,
   setCalculatorEntries, setPage, withoutReferenceDraft
 } from "./storage.js";
 import { MAX_NUMBER_TEXT, parseNumber } from "./features/calculator.js";
@@ -12,7 +12,8 @@ const CALCULATOR_MENU = "add-to-calculator";
 const REFERENCE_MENU = "save-reference";
 const VERIFY_MENU = "verify-reference";
 const panelUrl = chrome.runtime.getURL("sidepanel.html");
-let pending = Promise.resolve();
+const PAGE_REPLY_LIMIT = 3000;
+let pending = prepareLocalStorage().catch(() => {});
 
 // Serialize short worker operations. The records themselves live in Chrome storage.
 function enqueue(operation) {
@@ -53,7 +54,13 @@ async function handlePanelMessage(message) {
     case "save-exclusions": {
       const exclusions = parseExclusions(message.text);
       if (!exclusions) return { status: "invalid" };
-      await resetPageResults();
+      await prepareLocalStorage();
+      const current = await getExclusions().catch(() => null);
+      if (!current || current.length !== exclusions.length || exclusions.some(id => !current.includes(id))) {
+        await resetPageResults();
+      } else if (exclusions.every((id, index) => id === current[index])) {
+        return { status: "ok", exclusions };
+      }
       await saveExclusions(exclusions);
       return { status: "ok", exclusions };
     }
@@ -95,12 +102,8 @@ async function handlePanelMessage(message) {
       if (message.type === "connect-page") {
         return message.tabId === tab.id ? connectPage(tab) : { status: "disconnected" };
       }
-      const page = await getPage(tab.id);
-      if (!page) return { status: "disconnected" };
-      const reply = await sendToPage(tab.id, page.documentId, { type: "page-status" });
-      if (reply?.status === "connected") return { status: "connected", result: page.result };
-      await removePage(tab.id);
-      return { status: "disconnected" };
+      const page = tab.id === message.tabId ? await readConnectedPage(tab.id) : null;
+      return page ? { status: "connected", result: page.result } : { status: "disconnected" };
     }
     default:
       return { status: "invalid" };
@@ -111,10 +114,15 @@ async function getConnectedPage({ windowId, tabId }, requireDraft = false) {
   if (!Number.isInteger(windowId) || windowId < 0 || !Number.isInteger(tabId) || tabId < 0) return null;
   const [tab] = await chrome.tabs.query({ active: true, windowId });
   if (tab?.id !== tabId) return null;
+  return readConnectedPage(tabId, requireDraft);
+}
+
+async function readConnectedPage(tabId, requireDraft = false) {
   const page = await getPage(tabId);
   if (!page || (requireDraft && !page.referenceDraft)) return null;
   const reply = await sendToPage(tabId, page.documentId, { type: "page-status" });
   if (reply?.status === "connected") return page;
+  if (reply?.status === "timeout") throw new Error("Page did not respond");
   await removePage(tabId);
   return null;
 }
@@ -197,10 +205,18 @@ async function connectPage({ id: tabId, url }) {
 }
 
 async function sendToPage(tabId, documentId, message) {
+  let timer;
   try {
-    return await chrome.tabs.sendMessage(tabId, message, { documentId });
+    // A suspended or stalled page must not hold the worker's shared queue.
+    const request = message.type === "disconnect" ? message : { ...message, expiresAt: Date.now() + PAGE_REPLY_LIMIT };
+    return await Promise.race([
+      chrome.tabs.sendMessage(tabId, request, { documentId }),
+      new Promise(resolve => { timer = setTimeout(() => resolve({ status: "timeout" }), PAGE_REPLY_LIMIT); })
+    ]);
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

@@ -43,7 +43,7 @@
         <label>Customer name <input name="customer_name" value="Avery Example"></label>
         <label>Contact number <input type="tel" name="phone_number" value="202-555-0148"></label>
         <label>City <input name="city" value=" example  bay "></label>
-        <label>Reference <input name="customer_ref" value="0042"></label>
+        <label>Reference <input id="customer-reference" name="customer_ref" value="0042"></label>
         <label>Reference <input name="order_ref" value="0081"></label>
         <label>Internal note <input id="internal-note" name="internal_note" value="Fixture only"></label>
         <label>Unit total <input name="unit_total" value="$36.00"></label>
@@ -78,13 +78,14 @@
       <h2>Simulated sensitive fields</h2>
       <p>These controls are outside the order form.</p>
       <form id="secondary-form" aria-label="Secondary form">
-      <label>Fictional note <input name="fixture_note" value="Eligible sample"></label>
-      <label>Password <input type="password" value="dummy-password"></label>
-      <label>One-time code <input name="otp" autocomplete="one-time-code" value="000000"></label>
-      <label>Card number <input name="payment_number" autocomplete="cc-number" value="0000 0000 0000 0000"></label>
-      <label>Security code <input name="payment_code" value="000"></label>
-      <label>Masked sample <input name="masked_sample" style="-webkit-text-security: disc" value="0042"></label>
-      <label>Attachment <input type="file"></label>
+        <label>Fictional note <input name="fixture_note" value="Eligible sample"></label>
+        <label>Sign-in name <input autocomplete="username" value="fictional-user"></label>
+        <label>Password <input type="password" value="dummy-password"></label>
+        <label>One-time code <input name="otp" autocomplete="one-time-code" value="000000"></label>
+        <label>Card number <input name="payment_number" autocomplete="cc-number" value="0000 0000 0000 0000"></label>
+        <label>Security code <input name="payment_code" value="000"></label>
+        <label>Masked sample <input name="masked_sample" style="-webkit-text-security: disc" value="0042"></label>
+        <label>Attachment <input type="file"></label>
       </form>
     </section>
 
@@ -99,11 +100,27 @@
         <p>The first carton is ready. The second carton will be labeled at dispatch.</p>
         <p>Ordinary paragraphs and headings in this expanded section should appear on the scroll map.</p>
       </details>
+      <p>Use these controls to replace elements at the same URL when testing snapshot identity.</p>
+      <button id="replace-reference" type="button">Replace first Reference field</button>
+      <button id="replace-order" type="button">Replace order form</button>
+      <p id="replacement-status" role="status"></p>
     </section>
     <section>
       <h2>End of fixture</h2>
       <p>This marker makes it easy to check navigation to the end of the document.</p>
     </section>
   </main>
+  <script>
+    for (const [buttonId, targetId, message] of [
+      ["replace-reference", "customer-reference", "First Reference field replaced."],
+      ["replace-order", "order-form", "Order form replaced."]
+    ]) {
+      document.getElementById(buttonId).addEventListener("click", () => {
+        const target = document.getElementById(targetId);
+        target.replaceWith(target.cloneNode(true));
+        document.getElementById("replacement-status").textContent = message;
+      });
+    }
+  </script>
 </body>
 </html>
