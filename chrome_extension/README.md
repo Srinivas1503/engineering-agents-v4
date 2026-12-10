@@ -1,6 +1,6 @@
 # Form Helper
 
-Form Helper is a read-only Chrome extension for working with webpages and online forms. Calculator collects numbers from supported selections and manual entry. References keeps named profiles with custom fields. Verification compares highlighted values against the active profile. Form Differences compares form values with temporary snapshots and checkpoints. Scroll Map is upcoming.
+Form Helper is a read-only Chrome extension for working with webpages and online forms. Calculator collects numbers from supported selections and manual entry. References keeps named profiles with custom fields. Verification compares highlighted values against the active profile. Form Differences compares form values with temporary snapshots and checkpoints. Scroll Map helps navigate long pages.
 
 ## Install in Chrome
 
@@ -19,7 +19,7 @@ Enter one number at a time. Examples include `-$1,245.50`, `€1.245,50`, `₹12
 ## Run the local test
 
 1. At `chrome://extensions`, open **Details** for Form Helper and turn on **Allow access to file URLs**. In Chrome, press **Ctrl+O** and open `test-page.html` from this project. Check that the address starts with `file:///`. With that tab active, click Form Helper's pinned toolbar icon and select **Connect to page**. If the panel was already open through Chrome's side panel menu, close it before clicking the toolbar icon.
-2. Switch among the five sections. Calculator, References, Verification and Form Differences should show their controls. Scroll Map should show its planned phase.
+2. Switch among the five sections and confirm each shows its controls.
 3. Highlight a number in an ordinary paragraph and choose **Add to Calculator** from the context menu. Try selected text inside the Customer name input with **Save as Reference Value** to check the supported field-selection path.
 4. Try the one-time code, card number and security code fixtures. When the menu is available and its source can be verified, expect **Excluded field**. A missing menu item or an unverifiable source is also possible, including for password and file controls. The check displays only an eligibility status.
 5. Check selected text in Internal note, then save `internal-note` or `internal_note` in **Additional field exclusions**. Saving should clear the previous eligibility result. Repeat the check and expect **Excluded field** when the source is verified. Reopen the panel to check that the setting persists. With panels open in two Chrome windows, edit the exclusions in one window and save a change from the other. The first panel should keep its unsaved edit.
@@ -67,6 +67,16 @@ Each tab and document keeps its own temporary checklist and comparison options. 
 
 Form Differences checks standard HTML forms in the connected main document. When several forms are present, select the target explicitly. Each tab retains one form session, and taking an initial snapshot of another form replaces it. Comparisons run on demand. Replaced, removed or newly added controls without the same identity appear separately from the changed-field count. Unreadable or oversized values are skipped. Hidden fields may be unavailable for navigation. Each session supports up to ten checkpoints.
 
+### Scroll Map checks
+
+1. Connect to the local fixture, open **Scroll Map**, and click **Show map**. Check that headings, paragraphs, and eligible form controls appear in separate lanes. The viewport outline should move as you scroll, and progress should reach **100%** at the bottom.
+2. Click near the top, middle, and bottom of the map. The main page should move to each location. With the map focused, try **Home**, **End**, and the arrow keys. A jump should leave the intervening area unviewed.
+3. Expand **Layout change** near the bottom of the fixture and resize the window. Check that the schematic updates. If the height or mapped positions change, viewed shading should start over with the current viewport. In DevTools, set a short height and `overflow: hidden` on an ordinary section and check that vertically clipped portions disappear from the map.
+4. Click **Connect to page** again in the same tab. The visible map and its viewed shading should stay in place. Hide the map and scroll to a different part of the page. Show it again. Previously viewed areas should remain shaded if the layout stayed the same, and the new viewport should be added. Switch to a second connected tab and confirm that its viewed shading is independent. Reload either page and check that its coverage starts fresh.
+5. Add `unit_total` to your excluded fields and check that its marker disappears. Confirm the simulated password, one-time code, payment credentials, and file controls have no markers. To check a short page, temporarily remove all but one short section from the fixture in Chrome DevTools. The meter should say the page fits in the viewport.
+
+The map works in the connected main document. It omits nested scroll containers, fixed or sticky elements, and vertically clipped portions. Viewed shading records sampled viewport areas while the map is visible. Geometry and coverage stay in the page session, and hiding the map, hiding the side panel, or leaving its section stops tracking.
+
 ## Permissions and privacy
 
 | Permission | Purpose |
@@ -76,7 +86,7 @@ Form Differences checks standard HTML forms in the connected main document. When
 | `contextMenus` | Offer Add to Calculator, Save as Reference Value and Verify Against Reference. |
 | `storage` | Keep calculator entries, connections, working references, checklists and form snapshots for the session. Store explicitly saved profiles and custom exclusions locally. |
 
-The extension works locally. It uses `chrome.storage.session` for working profiles, pending captures, calculator numbers, verification checklists, form snapshots, checkpoints, and connection metadata. It uses `chrome.storage.local` for explicitly saved profiles and custom exclusions. Exclusions apply across pages and match exact, case-sensitive field names or IDs. **Clear stored data** removes both kinds of storage. Form values, file contents and form submission are left alone.
+The extension works locally. It uses `chrome.storage.session` for working profiles, pending captures, calculator numbers, verification checklists, form snapshots, checkpoints, and connection metadata. It uses `chrome.storage.local` for explicitly saved profiles and custom exclusions. Exclusions apply across pages and match exact, case-sensitive field names or IDs. Scroll Map sends positions and viewport boundaries to the panel without reading form values. **Clear stored data** removes the stored records and clears the live page connection and map. Form values, file contents and form submission are left alone.
 
 ## Known limitations
 
@@ -95,4 +105,5 @@ The extension works locally. It uses `chrome.storage.session` for working profil
 | `features/references.js` | Profile and field management, capture assignment and explicit saves. |
 | `features/verification.js` | Field identification, value comparison and checklist controls. |
 | `features/form-differences.js` | Snapshot and checkpoint management, comparison, and form differences controls. |
+| `features/scroll-map.js` | SVG schematic, viewport and coverage display, and navigation controls. |
 | `test-page.html` | Local fixture with fictional values, form controls and a layout change. |

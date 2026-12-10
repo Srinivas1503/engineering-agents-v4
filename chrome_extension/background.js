@@ -73,6 +73,11 @@ async function handlePanelMessage(message) {
       return { status: "ok", ...await getVerificationView(await getConnectedPage(message)) };
     case "verification-update":
       return { status: await updateVerification(await getConnectedPage(message), message) };
+    case "scroll-map-target": {
+      const page = await getConnectedPage(message);
+      if (!page) return { status: "disconnected" };
+      return { status: "ok", documentId: page.documentId, exclusions: await getExclusions() };
+    }
     case "form-difference-read":
     case "form-difference-update": {
       const page = await getConnectedPage(message);
