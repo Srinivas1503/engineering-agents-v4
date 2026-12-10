@@ -2,13 +2,77 @@ export const EXCLUSIONS_KEY = "fieldExclusions";
 export const PAGE_PREFIX = "page:";
 export const CALCULATOR_KEY = "calculatorEntries";
 export const CALCULATOR_LIMIT = 100;
+export const REFERENCES_KEY = "referenceState";
+export const SAVED_PROFILES_KEY = "savedReferenceProfiles";
+export const REFERENCE_NAME_LIMIT = 100;
+export const REFERENCE_TEXT_LIMIT = 1500;
+export const PROFILE_LIMIT = 30;
+export const REFERENCE_FIELD_LIMIT = 40;
 const MAX_EXCLUSIONS = 100;
 const MAX_IDENTIFIER = 100;
 export const MAX_EXCLUSIONS_TEXT = MAX_EXCLUSIONS * (MAX_IDENTIFIER + 2) - 2;
 const validResults = new Set([
   "page-text", "field", "excluded", "unknown", "calculator-added", "calculator-invalid",
-  "calculator-range", "calculator-full", "calculator-error"
+  "calculator-range", "calculator-full", "calculator-error", "reference-staged", "reference-invalid"
 ]);
+
+export function referenceName(value) {
+  if (typeof value !== "string") return null;
+  const name = value.trim();
+  return name && name.length <= REFERENCE_NAME_LIMIT && !/[\x00-\x1F\x7F]/.test(name) ? name : null;
+}
+
+export function referenceText(value) {
+  if (typeof value !== "string" || value.length > REFERENCE_TEXT_LIMIT
+    || /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(value)) return null;
+  return value.replace(/\r\n?/g, "\n");
+}
+
+function isId(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 80;
+}
+
+function validNamedItems(items, limit) {
+  return Array.isArray(items) && items.length <= limit
+    && items.every(item => isId(item?.id) && typeof item.name === "string" && referenceName(item.name) === item.name)
+    && new Set(items.map(item => item.id)).size === items.length
+    && new Set(items.map(item => item.name.toLowerCase())).size === items.length;
+}
+
+function validateProfiles(profiles) {
+  if (!validNamedItems(profiles, PROFILE_LIMIT) || !profiles.every(profile =>
+    validNamedItems(profile.fields, REFERENCE_FIELD_LIMIT) && profile.fields.every(field =>
+      typeof field.value === "string" && referenceText(field.value) === field.value))) {
+    throw new Error("Invalid reference profiles");
+  }
+  return profiles.map(({ id, name, fields }) => ({
+    id, name, fields: fields.map(({ id, name, value }) => ({ id, name, value }))
+  }));
+}
+
+export async function getReferenceState() {
+  const [local, session] = await Promise.all([
+    chrome.storage.local.get(SAVED_PROFILES_KEY), chrome.storage.session.get(REFERENCES_KEY)
+  ]);
+  const saved = local[SAVED_PROFILES_KEY] === undefined ? [] : validateProfiles(local[SAVED_PROFILES_KEY]);
+  const state = session[REFERENCES_KEY];
+  if (state === undefined) return { profiles: structuredClone(saved), activeId: saved[0]?.id ?? null, saved };
+  const profiles = validateProfiles(state?.profiles);
+  if (profiles.length ? !profiles.some(profile => profile.id === state.activeId) : state.activeId !== null) {
+    throw new Error("Invalid active profile");
+  }
+  return { profiles, activeId: state.activeId, saved };
+}
+
+export function saveReferenceState({ profiles, activeId }, capture) {
+  const updates = { [REFERENCES_KEY]: { profiles, activeId } };
+  if (capture) updates[PAGE_PREFIX + capture.tabId] = { documentId: capture.documentId, result: null };
+  return chrome.storage.session.set(updates);
+}
+
+export function saveReferenceProfiles(profiles) {
+  return chrome.storage.local.set({ [SAVED_PROFILES_KEY]: profiles });
+}
 
 function isIdentifier(value) {
   return typeof value === "string" && value.length > 0 && value.length <= MAX_IDENTIFIER
@@ -54,7 +118,10 @@ export async function getPage(tabId) {
   const page = (await chrome.storage.session.get(key))[key];
   if (!page || typeof page.documentId !== "string" || !page.documentId) return null;
   if (page.result !== null && !validResults.has(page.result)) return null;
-  return { documentId: page.documentId, result: page.result };
+  const { documentId, result, referenceDraft } = page;
+  if (isId(referenceDraft?.id) && referenceText(referenceDraft.text) === referenceDraft.text
+    && referenceDraft.text?.trim()) return { documentId, result, referenceDraft: { id: referenceDraft.id, text: referenceDraft.text } };
+  return { documentId, result };
 }
 
 export function setPage(tabId, page) {
@@ -73,7 +140,7 @@ async function pageEntries() {
 
 export async function resetPageResults() {
   const updates = Object.fromEntries((await pageEntries())
-    .filter(([, page]) => page.result !== null)
+    .filter(([, page]) => page.result !== null || page.referenceDraft !== undefined)
     .map(([key, { documentId }]) => [key, { documentId, result: null }]));
   if (Object.keys(updates).length) await chrome.storage.session.set(updates);
 }

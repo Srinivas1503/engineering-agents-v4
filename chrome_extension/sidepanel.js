@@ -1,5 +1,6 @@
 import { EXCLUSIONS_KEY, MAX_EXCLUSIONS_TEXT, PAGE_PREFIX } from "./storage.js";
 import { calculatorErrors, setupCalculator } from "./features/calculator.js";
+import { setupReferences } from "./features/references.js";
 
 const connectButton = document.querySelector("#connect");
 const pageStatus = document.querySelector("#page-status");
@@ -14,7 +15,6 @@ let savedExclusions = "";
 exclusionsInput.maxLength = MAX_EXCLUSIONS_TEXT;
 
 const phases = {
-  references: 3,
   verification: 4,
   differences: 5,
   "scroll-map": 6
@@ -22,6 +22,7 @@ const phases = {
 
 const navigation = document.querySelectorAll("[data-section]");
 const calculator = document.querySelector("#calculator");
+const references = document.querySelector("#references");
 const sectionTitle = document.querySelector("#section-title");
 const sectionStatus = document.querySelector("#section-status");
 for (const button of navigation) {
@@ -29,10 +30,11 @@ for (const button of navigation) {
     for (const item of navigation) item.removeAttribute("aria-current");
     button.setAttribute("aria-current", "true");
     sectionTitle.textContent = button.textContent;
-    const isCalculator = button.dataset.section === "calculator";
-    calculator.hidden = !isCalculator;
-    sectionStatus.hidden = isCalculator;
-    if (!isCalculator) sectionStatus.textContent = `Planned for Phase ${phases[button.dataset.section]}.`;
+    const section = button.dataset.section;
+    calculator.hidden = section !== "calculator";
+    references.hidden = section !== "references";
+    sectionStatus.hidden = !Object.hasOwn(phases, section);
+    if (!sectionStatus.hidden) sectionStatus.textContent = `Planned for Phase ${phases[section]}.`;
   });
 }
 
@@ -43,6 +45,8 @@ async function send(message) {
     return { status: "error" };
   }
 }
+
+const referencePanel = setupReferences(send, () => ({ windowId, tabId: activeTabId }));
 
 async function refreshPage(type = "page-status") {
   const request = ++pageRequest;
@@ -58,7 +62,9 @@ async function refreshPage(type = "page-status") {
     "calculator-invalid": calculatorErrors["invalid-number"],
     "calculator-range": calculatorErrors["out-of-range"],
     "calculator-full": calculatorErrors["list-full"],
-    "calculator-error": calculatorErrors.error
+    "calculator-error": calculatorErrors.error,
+    "reference-staged": "Highlighted text is ready in References.",
+    "reference-invalid": "Select nonempty text of up to 1,500 characters."
   };
   const status = {
     connected: "Connected. Select a number and right-click to add it to Calculator.",
@@ -122,8 +128,9 @@ clearButton.addEventListener("click", async () => {
   if (reply.status === "ok") {
     applyExclusions([], true);
     resetCalculator();
+    referencePanel.reset();
     settingsStatus.textContent = "Stored data cleared.";
-    await refreshPage();
+    await Promise.all([refreshPage(), referencePanel.refresh()]);
   } else {
     settingsStatus.textContent = "Could not clear all stored data. Try again.";
   }
@@ -133,15 +140,23 @@ clearButton.addEventListener("click", async () => {
 chrome.tabs.onActivated.addListener(info => {
   if (info.windowId !== windowId) return;
   activeTabId = info.tabId;
+  referencePanel.clearCapture();
   refreshPage();
+  referencePanel.refresh();
 });
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
   if (removedTabId !== activeTabId) return;
   activeTabId = addedTabId;
+  referencePanel.clearCapture();
   refreshPage();
+  referencePanel.refresh();
 });
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (tab.windowId === windowId && tab.active && (change.status || change.url !== undefined)) refreshPage();
+  if (tabId === activeTabId && (change.status === "loading" || change.url !== undefined)) {
+    referencePanel.clearCapture();
+    referencePanel.refresh();
+  }
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "session" && Object.hasOwn(changes, PAGE_PREFIX + activeTabId)) refreshPage();
@@ -153,7 +168,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 setSettingsBusy(true);
 const [initialTab] = await chrome.tabs.query({ active: true, windowId });
 activeTabId ??= initialTab?.id;
-const [, , resetCalculator] = await Promise.all([refreshPage(), refreshExclusions(), setupCalculator(send)]);
+const [resetCalculator] = await Promise.all([setupCalculator(send), refreshPage(), refreshExclusions(), referencePanel.refresh()]);
 connectButton.disabled = false;
 setSettingsBusy(false);
 
