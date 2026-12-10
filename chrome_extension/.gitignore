@@ -1,0 +1,49 @@
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editor settings
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*~
+
+# Logs
+logs/
+*.log
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies and generated output
+node_modules/
+dist/
+build/
+coverage/
+
+# Browser profiles and test artifacts
+chrome-profile/
+browser-profile/
+user-data-dir/
+test-results/
+playwright-report/
+screenshots/
+
+# Personal reference data
+private-data/
+local-data/
+
+# Packaged extension
+*.crx
+*.zip
