@@ -1,4 +1,5 @@
 import { EXCLUSIONS_KEY, MAX_EXCLUSIONS_TEXT, PAGE_PREFIX } from "./storage.js";
+import { calculatorErrors, setupCalculator } from "./features/calculator.js";
 
 const connectButton = document.querySelector("#connect");
 const pageStatus = document.querySelector("#page-status");
@@ -13,7 +14,6 @@ let savedExclusions = "";
 exclusionsInput.maxLength = MAX_EXCLUSIONS_TEXT;
 
 const phases = {
-  calculator: 2,
   references: 3,
   verification: 4,
   differences: 5,
@@ -21,12 +21,18 @@ const phases = {
 };
 
 const navigation = document.querySelectorAll("[data-section]");
+const calculator = document.querySelector("#calculator");
+const sectionTitle = document.querySelector("#section-title");
+const sectionStatus = document.querySelector("#section-status");
 for (const button of navigation) {
   button.addEventListener("click", () => {
     for (const item of navigation) item.removeAttribute("aria-current");
     button.setAttribute("aria-current", "true");
-    document.querySelector("#section-title").textContent = button.textContent;
-    document.querySelector("#section-status").textContent = `Planned for Phase ${phases[button.dataset.section]}.`;
+    sectionTitle.textContent = button.textContent;
+    const isCalculator = button.dataset.section === "calculator";
+    calculator.hidden = !isCalculator;
+    sectionStatus.hidden = isCalculator;
+    if (!isCalculator) sectionStatus.textContent = `Planned for Phase ${phases[button.dataset.section]}.`;
   });
 }
 
@@ -47,12 +53,22 @@ async function refreshPage(type = "page-status") {
     "page-text": "Eligible page text.",
     field: "Eligible form field.",
     excluded: "Excluded field.",
-    unknown: "Could not verify the selection source."
+    unknown: "Could not verify the selection source.",
+    "calculator-added": "Number added to Calculator.",
+    "calculator-invalid": calculatorErrors["invalid-number"],
+    "calculator-range": calculatorErrors["out-of-range"],
+    "calculator-full": calculatorErrors["list-full"],
+    "calculator-error": calculatorErrors.error
   };
   const status = {
-    connected: "Connected. Select text and use Check selection eligibility.",
+    connected: "Connected. Select a number and right-click to add it to Calculator.",
     disconnected: "Open Form Helper from the toolbar on this tab, then connect.",
-    unavailable: "Page access is unavailable. Reopen Form Helper from the toolbar on a supported page.",
+    unavailable: "There is no active page to connect to.",
+    "unsupported-page": "Chrome blocks access to this page. Switch to the local test file or a regular webpage.",
+    "file-access-disabled": "Enable Allow access to file URLs in Form Helper’s extension details, then reopen the file.",
+    "file-access-unavailable": "Open the file directly in Chrome. Click the pinned Form Helper icon on that tab, then connect again.",
+    "tab-access-unavailable": "Click the pinned Form Helper icon on the target tab, then connect again. For local files, check Allow access to file URLs.",
+    "connection-failed": "Could not connect to this document. Reload the page, open Form Helper from the toolbar, and try again.",
     error: "Could not check page access. Try connecting again."
   };
   pageStatus.textContent = eligibility[reply.result] ?? status[reply.status] ?? status.error;
@@ -105,6 +121,7 @@ clearButton.addEventListener("click", async () => {
   const reply = await send({ type: "clear-data" });
   if (reply.status === "ok") {
     applyExclusions([], true);
+    resetCalculator();
     settingsStatus.textContent = "Stored data cleared.";
     await refreshPage();
   } else {
@@ -136,7 +153,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 setSettingsBusy(true);
 const [initialTab] = await chrome.tabs.query({ active: true, windowId });
 activeTabId ??= initialTab?.id;
-await Promise.all([refreshPage(), refreshExclusions()]);
+const [, , resetCalculator] = await Promise.all([refreshPage(), refreshExclusions(), setupCalculator(send)]);
 connectButton.disabled = false;
 setSettingsBusy(false);
 

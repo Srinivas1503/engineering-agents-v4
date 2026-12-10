@@ -19,7 +19,7 @@ h2 { font-size: 1.1rem; }
 
 p { margin: 6px 0 10px; }
 
-button, textarea {
+button, input, select, textarea {
   font: inherit;
   border: 1px solid GrayText;
   border-radius: 5px;
@@ -57,3 +57,24 @@ textarea {
 }
 
 #clear-data { margin-top: 12px; }
+
+.calculator-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.calculator-controls input {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+#calculator-list {
+  padding-inline-start: 2rem;
+}
+
+#calculator-list li { margin-block: 6px; }
+#calculator-list li button { margin-inline-start: 6px; }
+#calculator-operation { margin-inline-start: 4px; }
+.calculator-operation { margin-top: 12px; }
+#calculator-result, #calculator-list span { overflow-wrap: anywhere; }

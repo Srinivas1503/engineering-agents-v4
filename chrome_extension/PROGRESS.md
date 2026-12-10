@@ -7,12 +7,13 @@
 | Planning | Complete, 2026-12-10 | Reviewed AGENTS.md and REQUIREMENTS.md in full. Inspected the extension directory and created [PLAN.md](PLAN.md) and this log. |
 | Phase 1 · Extension foundation | Implemented, 2026-12-10 | Added the MV3 worker, side panel and five-section navigation, on-demand main-document connection, validated messages and storage, reusable field exclusions, clear-data control, and local fixture. Real Chrome verification is pending. |
 | Phase 1 review | Complete, 2026-12-10 | Reviewed the implementation against AGENTS.md, REQUIREMENTS.md and PLAN.md. Fixed stale selection results, gesture routing across frames and pages, connection targeting after tab switches, and unsaved exclusions being overwritten by another panel. Reduced panel refreshes for unrelated tab state and added tab replacement cleanup. |
+| Phase 2 · Page Calculator | Implemented, 2026-12-10 | Added the selection action, a shared session list across tabs, manual entry, edit, remove, clear, all seven operations, and result copying. Capture reuses source validation and field exclusions before reading any selected value. Updated the fixture and Chrome walkthrough. |
+| Phase 2 review | Complete, 2026-12-10 | Fixed silent paste truncation, arithmetic range edge cases, capture of CSS-masked values, stale results after a storage failure, and calculator drafts left by the privacy clear action. Simplified list controls to use one event handler. |
 
 ## Pending phases
 
 | Phase | Work | Status |
 | --- | --- | --- |
-| 2 | Page Calculator | Pending |
 | 3 | Reference Profile Manager | Pending |
 | 4 | Smart Verification Checklist | Pending |
 | 5 | Form Difference Checker and Checkpoints | Pending |
@@ -26,8 +27,11 @@
 | Planning document review | Checked the plan against the seven required phases, five modules, privacy and storage rules, testing requirements and documentation deliverables. |
 | Automated Phase 1 checks | Passed 46 assertions in a dependency-free JavaScript harness. Checked the manifest, permission list, panel resources and local fixture, then exercised worker, content and panel code against mocked Chrome and DOM APIs. Covered message validation, settings and storage clearing, simulated worker restart, tab/document isolation and invalidation, eligibility checks and built-in and custom exclusions. |
 | Automated Phase 1 review checks | Passed 70 assertions. Rechecked the manifest, permissions, local fixture, worker, panel and DOM logic with mocks. Regression checks covered missing or mismatched page and frame information, expired and consumed gestures, corrupt exclusion settings, invalidation after saving exclusions, the full documented exclusion-list size, tab replacement and switching, and preserving drafts across panels. |
+| Automated Phase 2 checks | Passed 107 assertions in a dependency-free JavaScript harness. Covered supported and rejected formats, all operations, insufficient operands, zero divisors, out-of-range input and results, page and field capture across tabs, built-in and custom exclusions before any value read, changed or oversized selections, concurrent adds, editing and removal, mocked clipboard writing, and clearing. Regression checks included the Phase 1 diagnostic, sender validation, permissions, document invalidation, worker recreation, and full privacy clearing. |
+| Automated Phase 2 review checks | Passed 118 assertions in a dependency-free JavaScript harness using mocked Chrome and DOM APIs. Rechecked Phase 2 parsing, all operations, cross-tab session storage and capture, edit and removal, copy and copy failure, and relevant Phase 1 behavior. Added checks for oversized pastes, masked fields and text before any value is read, extreme arithmetic, corrupt storage recovery, and clearing a draft when the calculator has no stored entries. |
+| Page-access troubleshooting checks | Passed 18 assertions with mocked Chrome APIs. Distinguished blocked Chrome pages, disabled or unavailable file access, a missing tab grant, and a failed document handshake. Confirmed successful connection and unchanged permissions. The reported failure has not been reproduced in a live Chrome session. |
 | Manual Chrome tests | Not run. No browser session was available within the project scope. [README.md](README.md) contains the manual checks. |
-| Untested scenarios | Unpacked Chrome installation, real toolbar and file URL permissions, browser context-menu selection and focus, real worker suspension and browser restart, visual rendering, and native form submission. Phases 2–7 are pending. |
+| Untested scenarios | Unpacked Chrome installation, real toolbar and file URL permissions, native selection and context-menu capture across tabs, real worker suspension and browser restart, native clipboard access, visual rendering, and native form submission. Phases 3–7 are pending. |
 
 ## Phase 1 acceptance
 
@@ -40,9 +44,20 @@
 | Identify which text and field selections provide a trustworthy Chrome gesture | Browser check pending. Automated coverage verifies rejection of missing, mismatched, expired and consumed gesture evidence. |
 | Exclude built-in and user-defined fields before data can reach storage or display | Verified in the mocked diagnostic. It uses selection positions and field metadata and stores or displays only eligibility status. Native control coverage remains pending. |
 
+## Phase 2 acceptance
+
+| Criterion | Status |
+| --- | --- |
+| Capture and collect numbers across tabs, and accept manual entry | Passed with mocked Chrome and DOM APIs. Live browser selection, focus, file URL access, and context-menu behavior remain pending. |
+| Edit, remove and clear collected numbers | Passed in mocked worker and panel checks. |
+| Calculate all seven operations with clear operand order | Passed automated arithmetic and panel checks. |
+| Copy the displayed result on request | Passed mocked clipboard and failure checks. Native clipboard access remains pending. |
+| Handle invalid, ambiguous, or empty inputs, insufficient operands, and zero divisors | Passed automated parser, arithmetic and integrated checks. |
+| Reject sensitive and user-excluded fields | Passed mocked capture checks and confirmed the guarded values were unread. Native field and CSS masking behavior remain pending. |
+
 ## Known issues and open decisions
 
-- The Phase 1 context menu returns eligibility only. Validate Chrome's real gesture and supported source types before any feature accepts page selections. Missing or ambiguous sources are rejected, including when Chrome omits the page URL. The check currently covers the main document and excludes selections spanning multiple text nodes.
+- The Phase 1 diagnostic still returns eligibility only. Calculator capture also requires Chrome's selected text to match the eligible DOM selection before a number is saved. Both paths are limited to connected main documents and reject ambiguous sources, missing page URLs and selections spanning multiple text nodes. Native Chrome capture is pending verification.
 - Field exclusions use exact, case-sensitive IDs and names, plus best-effort detection from field types, labels and metadata. Chrome may suppress the selection menu for some control types.
 - Establish the form-targeting behavior on pages with several forms and verify how unrelated same-document navigation invalidates snapshots.
-- Confirm calculator number-format and percentage conventions, saved-profile edit behavior, checklist scope, and scroll coverage behavior when layouts change substantially. The proposed defaults and trade-offs are in [PLAN.md](PLAN.md).
+- Calculator format and operand conventions are documented in [README.md](README.md). Saved-profile edit behavior, checklist scope and scroll coverage behavior remain open for their phases. The proposed defaults and trade-offs are in [PLAN.md](PLAN.md).
