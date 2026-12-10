@@ -105,6 +105,34 @@
         <button id="verification-clear" type="button" disabled>Clear checklist</button>
         <p id="verification-status" role="status"></p>
       </div>
+      <div id="form-differences" hidden>
+        <fieldset id="form-controls" aria-label="Form difference controls">
+          <label for="form-target">Form</label>
+          <select id="form-target" disabled><option value="">Choose a form</option></select>
+          <button id="form-find" type="button" disabled>Find forms</button>
+          <p id="form-summary">Connect to a page to capture a form.</p>
+          <div class="reference-actions">
+            <button id="form-initial" type="button" disabled>Capture initial snapshot</button>
+            <button id="form-reset" type="button" disabled>Reset form session</button>
+          </div>
+          <form id="form-checkpoint" hidden>
+            <label for="form-checkpoint-name">Checkpoint name</label>
+            <input id="form-checkpoint-name" autocomplete="off" spellcheck="false">
+            <button type="submit">Create checkpoint</button>
+          </form>
+          <div class="reference-actions">
+            <label for="form-baseline">Compare against</label>
+            <select id="form-baseline" disabled><option value="">Initial snapshot</option></select>
+          </div>
+          <div class="reference-actions">
+            <button id="form-compare" type="button" disabled>Compare current form</button>
+            <button id="form-delete" type="button" disabled>Delete selected checkpoint</button>
+          </div>
+          <p id="form-counts" aria-live="polite"></p>
+          <ul id="form-results" aria-label="Form comparison results"></ul>
+        </fieldset>
+        <p id="form-status" role="status"></p>
+      </div>
     </section>
     <section aria-labelledby="privacy-title">
       <h2 id="privacy-title">Privacy</h2>

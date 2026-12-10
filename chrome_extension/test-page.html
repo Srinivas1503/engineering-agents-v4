@@ -39,7 +39,7 @@
     <section>
       <h2>Order form</h2>
       <p>Submission uses GET and reloads this same local file with fictional form data.</p>
-      <form action="test-page.html" method="get">
+      <form id="order-form" aria-label="Order form" action="test-page.html" method="get">
         <label>Customer name <input name="customer_name" value="Avery Example"></label>
         <label>Contact number <input type="tel" name="phone_number" value="202-555-0148"></label>
         <label>City <input name="city" value=" example  bay "></label>
@@ -50,10 +50,18 @@
         <label>Quantity <input type="number" name="quantity" value="4"></label>
         <label>Notes <textarea name="notes"></textarea></label>
         <label>Delivery
-          <select name="delivery">
+          <select name="delivery" required>
             <option value="">Choose a method</option>
             <option value="standard" selected>Standard</option>
             <option value="express">Express</option>
+            <option value="">No delivery charge</option>
+          </select>
+        </label>
+        <label>Order tags
+          <select name="order_tags" multiple>
+            <option value="receipt" selected>Receipt</option>
+            <option value="fragile">Fragile</option>
+            <option value="sample">Sample</option>
           </select>
         </label>
         <label><input type="checkbox" name="gift" value="yes"> Gift order</label>
@@ -69,12 +77,15 @@
     <section>
       <h2>Simulated sensitive fields</h2>
       <p>These controls are outside the order form.</p>
+      <form id="secondary-form" aria-label="Secondary form">
+      <label>Fictional note <input name="fixture_note" value="Eligible sample"></label>
       <label>Password <input type="password" value="dummy-password"></label>
       <label>One-time code <input name="otp" autocomplete="one-time-code" value="000000"></label>
       <label>Card number <input name="payment_number" autocomplete="cc-number" value="0000 0000 0000 0000"></label>
       <label>Security code <input name="payment_code" value="000"></label>
       <label>Masked sample <input name="masked_sample" style="-webkit-text-security: disc" value="0042"></label>
       <label>Attachment <input type="file"></label>
+      </form>
     </section>
 
     <section>

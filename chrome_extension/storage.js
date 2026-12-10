@@ -1,5 +1,7 @@
 export const EXCLUSIONS_KEY = "fieldExclusions";
 export const PAGE_PREFIX = "page:";
+export const FORM_PREFIX = "form:";
+export const CHECKPOINT_LIMIT = 10;
 export const CALCULATOR_KEY = "calculatorEntries";
 export const CALCULATOR_LIMIT = 100;
 export const REFERENCES_KEY = "referenceState";
@@ -75,7 +77,7 @@ export async function getReferenceState() {
 export async function saveReferenceState({ profiles, activeId }, capture, invalidation) {
   const updates = { [REFERENCES_KEY]: { profiles, activeId } };
   if (invalidation) {
-    for (const [key, stored] of await pageEntries()) {
+    for (const [key, stored] of pageEntries(await chrome.storage.session.get(null))) {
       const page = normalizePage(stored);
       if (!page?.verification?.entries.length) continue;
       const entries = page.verification.entries.map(item => {
@@ -194,18 +196,68 @@ export function setPage(tabId, page) {
 }
 
 export function removePage(tabId) {
-  return chrome.storage.session.remove(PAGE_PREFIX + tabId);
+  return chrome.storage.session.remove([PAGE_PREFIX + tabId, FORM_PREFIX + tabId]);
 }
 
-async function pageEntries() {
-  const entries = await chrome.storage.session.get(null);
+export function isFormId(value) {
+  return typeof value === "string" && /^\d{1,16}$/.test(value);
+}
+
+const textFieldKinds = new Set(["text", "search", "email", "tel", "url", "number", "textarea"]);
+const choiceKinds = new Set(["radio", "select-one", "select-multiple"]);
+
+export function validFormSnapshot(snapshot) {
+  if (!Array.isArray(snapshot?.fields) || snapshot.fields.length > 100 || !Number.isSafeInteger(snapshot.skipped)
+    || snapshot.skipped < 0) return false;
+  const fields = snapshot.fields;
+  return fields.every(field => {
+    if (typeof field?.label !== "string" || !field.label || field.label.length > 120) return false;
+    if (field.kind === "radio" ? typeof field.id !== "string" || !/^r:\d{1,16}(?:,\d{1,16}){0,29}$/.test(field.id)
+      : !isFormId(field.id)) return false;
+    if (textFieldKinds.has(field.kind)) return typeof field.value === "string" && field.value.length <= 2000;
+    if (field.kind === "checkbox") return typeof field.value === "boolean";
+    if (!choiceKinds.has(field.kind) || !Array.isArray(field.value)
+      || field.value.length > (field.kind === "select-multiple" ? 30 : 1)) return false;
+    return field.value.every(option => isFormId(option?.id) && typeof option.value === "string" && option.value.length <= 2000
+      && typeof option.label === "string" && option.label.length <= 120)
+      && new Set(field.value.map(option => option.id)).size === field.value.length;
+  }) && new Set(fields.map(field => field.id)).size === fields.length
+    && fields.reduce((size, field) => size + JSON.stringify(field).length, 0) <= 80000;
+}
+
+export async function getFormSession(tabId, documentId) {
+  const key = FORM_PREFIX + tabId;
+  const state = (await chrome.storage.session.get(key))[key];
+  if (!state || state.documentId !== documentId || !isFormId(state.formId) || !validFormSnapshot(state.initial)) return null;
+  if (!Array.isArray(state.checkpoints) || state.checkpoints.length > CHECKPOINT_LIMIT
+    || !state.checkpoints.every(item => isId(item?.id) && typeof item.name === "string" && referenceName(item.name) === item.name
+      && Number.isSafeInteger(item.createdAt) && item.createdAt > 0 && item.createdAt <= 8640000000000000
+      && validFormSnapshot(item.snapshot))
+    || new Set(state.checkpoints.map(item => item.id)).size !== state.checkpoints.length) return null;
+  if (state.comparison !== null && (!state.comparison || !validFormSnapshot(state.comparison.current)
+    || (state.comparison.sourceId !== null && !state.checkpoints.some(item => item.id === state.comparison.sourceId)))) return null;
+  return state;
+}
+
+export function setFormSession(tabId, session) {
+  return chrome.storage.session.set({ [FORM_PREFIX + tabId]: session });
+}
+
+export function removeFormSession(tabId) {
+  return chrome.storage.session.remove(FORM_PREFIX + tabId);
+}
+
+function pageEntries(entries) {
   return Object.entries(entries).filter(([key, page]) =>
     /^page:\d+$/.test(key) && typeof page?.documentId === "string" && page.documentId);
 }
 
 export async function resetPageResults() {
   const updates = {};
-  for (const [key, stored] of await pageEntries()) {
+  const all = await chrome.storage.session.get(null);
+  const formKeys = Object.keys(all).filter(key => key.startsWith(FORM_PREFIX));
+  if (formKeys.length) await chrome.storage.session.remove(formKeys);
+  for (const [key, stored] of pageEntries(all)) {
     const page = normalizePage(stored);
     if (!page) continue;
     const next = withoutReferenceDraft(page);
@@ -222,7 +274,7 @@ export async function resetPageResults() {
 }
 
 export async function clearData(disconnect) {
-  await Promise.all((await pageEntries()).map(([key, page]) =>
+  await Promise.all(pageEntries(await chrome.storage.session.get(null)).map(([key, page]) =>
     disconnect(Number(key.slice(PAGE_PREFIX.length)), page.documentId)));
   const results = await Promise.allSettled([chrome.storage.session.clear(), chrome.storage.local.clear()]);
   if (results.some(result => result.status === "rejected")) throw new Error("Could not clear extension data");

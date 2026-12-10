@@ -2,6 +2,7 @@ import { EXCLUSIONS_KEY, MAX_EXCLUSIONS_TEXT, PAGE_PREFIX } from "./storage.js";
 import { calculatorErrors, setupCalculator } from "./features/calculator.js";
 import { setupReferences } from "./features/references.js";
 import { setupVerification } from "./features/verification.js";
+import { setupFormDifferences } from "./features/form-differences.js";
 
 const connectButton = document.querySelector("#connect");
 const pageStatus = document.querySelector("#page-status");
@@ -16,7 +17,6 @@ let savedExclusions = "";
 exclusionsInput.maxLength = MAX_EXCLUSIONS_TEXT;
 
 const phases = {
-  differences: 5,
   "scroll-map": 6
 };
 
@@ -24,6 +24,7 @@ const navigation = document.querySelectorAll("[data-section]");
 const calculator = document.querySelector("#calculator");
 const references = document.querySelector("#references");
 const verification = document.querySelector("#verification");
+const differences = document.querySelector("#form-differences");
 const sectionTitle = document.querySelector("#section-title");
 const sectionStatus = document.querySelector("#section-status");
 for (const button of navigation) {
@@ -35,6 +36,8 @@ for (const button of navigation) {
     calculator.hidden = section !== "calculator";
     references.hidden = section !== "references";
     verification.hidden = section !== "verification";
+    differences.hidden = section !== "differences";
+    formPanel.setOpen(!differences.hidden);
     sectionStatus.hidden = !Object.hasOwn(phases, section);
     if (!sectionStatus.hidden) sectionStatus.textContent = `Planned for Phase ${phases[section]}.`;
   });
@@ -50,6 +53,7 @@ async function send(message) {
 
 const referencePanel = setupReferences(send, () => ({ windowId, tabId: activeTabId }));
 const verificationPanel = setupVerification(send, () => ({ windowId, tabId: activeTabId }));
+const formPanel = setupFormDifferences(send, () => ({ windowId, tabId: activeTabId }));
 
 async function refreshPage(type = "page-status") {
   const request = ++pageRequest;
@@ -137,8 +141,9 @@ clearButton.addEventListener("click", async () => {
     resetCalculator();
     referencePanel.reset();
     verificationPanel.clearPage();
+    formPanel.clearPage();
     settingsStatus.textContent = "Stored data cleared.";
-    await Promise.all([refreshPage(), referencePanel.refresh(), verificationPanel.refresh()]);
+    await Promise.all([refreshPage(), referencePanel.refresh(), verificationPanel.refresh(), formPanel.refresh()]);
   } else {
     settingsStatus.textContent = "Could not clear all stored data. Try again.";
   }
@@ -150,18 +155,22 @@ chrome.tabs.onActivated.addListener(info => {
   activeTabId = info.tabId;
   referencePanel.clearCapture();
   verificationPanel.clearPage();
+  formPanel.clearPage();
   refreshPage();
   referencePanel.refresh();
   verificationPanel.refresh();
+  formPanel.refresh();
 });
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
   if (removedTabId !== activeTabId) return;
   activeTabId = addedTabId;
   referencePanel.clearCapture();
   verificationPanel.clearPage();
+  formPanel.clearPage();
   refreshPage();
   referencePanel.refresh();
   verificationPanel.refresh();
+  formPanel.refresh();
 });
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (tab.windowId === windowId && tab.active && (change.status || change.url !== undefined)) refreshPage();
@@ -170,6 +179,8 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     referencePanel.refresh();
     verificationPanel.clearPage();
     verificationPanel.refresh();
+    formPanel.clearPage();
+    formPanel.refresh();
   }
 });
 chrome.storage.onChanged.addListener((changes, area) => {
