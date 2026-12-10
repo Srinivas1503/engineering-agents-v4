@@ -24,7 +24,35 @@
   <main>
     <section id="feature" aria-labelledby="section-title">
       <h2 id="section-title">Calculator</h2>
-      <p id="section-status">Planned for Phase 2.</p>
+      <p id="section-status" hidden></p>
+      <div id="calculator">
+        <form id="calculator-entry">
+          <label for="calculator-number">Number</label>
+          <div class="calculator-controls">
+            <input id="calculator-number" placeholder="e.g. $1,245.50" autocomplete="off" spellcheck="false">
+            <button type="submit" id="calculator-save">Add number</button>
+            <button type="button" id="calculator-cancel" hidden>Cancel</button>
+          </div>
+        </form>
+        <ol id="calculator-list" aria-label="Calculator numbers in order"></ol>
+        <button id="calculator-clear" type="button" disabled>Clear numbers</button>
+        <div class="calculator-operation">
+          <label for="calculator-operation">Operation</label>
+          <select id="calculator-operation" aria-describedby="calculator-operands">
+            <option value="sum">Sum</option>
+            <option value="average">Average</option>
+            <option value="difference">Difference</option>
+            <option value="multiply">Multiplication</option>
+            <option value="divide">Division</option>
+            <option value="percentage">Percentage</option>
+            <option value="unit-price">Unit price</option>
+          </select>
+          <p id="calculator-operands"></p>
+        </div>
+        <p><strong>Result</strong> <output id="calculator-result">Add a number to calculate.</output></p>
+        <button type="button" id="calculator-copy" disabled>Copy result</button>
+        <p id="calculator-status" role="status"></p>
+      </div>
     </section>
     <section aria-labelledby="privacy-title">
       <h2 id="privacy-title">Privacy</h2>

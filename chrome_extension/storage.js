@@ -1,9 +1,14 @@
 export const EXCLUSIONS_KEY = "fieldExclusions";
 export const PAGE_PREFIX = "page:";
+export const CALCULATOR_KEY = "calculatorEntries";
+export const CALCULATOR_LIMIT = 100;
 const MAX_EXCLUSIONS = 100;
 const MAX_IDENTIFIER = 100;
 export const MAX_EXCLUSIONS_TEXT = MAX_EXCLUSIONS * (MAX_IDENTIFIER + 2) - 2;
-const validResults = new Set(["page-text", "field", "excluded", "unknown"]);
+const validResults = new Set([
+  "page-text", "field", "excluded", "unknown", "calculator-added", "calculator-invalid",
+  "calculator-range", "calculator-full", "calculator-error"
+]);
 
 function isIdentifier(value) {
   return typeof value === "string" && value.length > 0 && value.length <= MAX_IDENTIFIER
@@ -27,6 +32,21 @@ export async function getExclusions() {
 
 export function saveExclusions(identifiers) {
   return chrome.storage.local.set({ [EXCLUSIONS_KEY]: identifiers });
+}
+
+export async function getCalculatorEntries() {
+  const entries = (await chrome.storage.session.get(CALCULATOR_KEY))[CALCULATOR_KEY];
+  if (entries === undefined) return [];
+  if (!Array.isArray(entries) || entries.length > CALCULATOR_LIMIT
+    || !entries.every(entry => typeof entry?.id === "string" && entry.id && Number.isFinite(entry.value))
+    || new Set(entries.map(entry => entry.id)).size !== entries.length) {
+    throw new Error("Invalid calculator entries");
+  }
+  return entries;
+}
+
+export function setCalculatorEntries(entries) {
+  return chrome.storage.session.set({ [CALCULATOR_KEY]: entries });
 }
 
 export async function getPage(tabId) {

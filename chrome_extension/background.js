@@ -1,6 +1,11 @@
-import { clearData, getExclusions, getPage, parseExclusions, removePage, resetPageResults, saveExclusions, setPage } from "./storage.js";
+import {
+  CALCULATOR_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, parseExclusions,
+  removePage, resetPageResults, saveExclusions, setCalculatorEntries, setPage
+} from "./storage.js";
+import { MAX_NUMBER_TEXT, parseNumber } from "./features/calculator.js";
 
-const MENU_ID = "check-selection";
+const CHECK_MENU = "check-selection";
+const CALCULATOR_MENU = "add-to-calculator";
 const panelUrl = chrome.runtime.getURL("sidepanel.html");
 let pending = Promise.resolve();
 
@@ -15,12 +20,13 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
   chrome.contextMenus.removeAll(() => {
     if (chrome.runtime.lastError) return;
-    chrome.contextMenus.create({
-      id: MENU_ID,
-      title: "Check selection eligibility",
-      contexts: ["selection"],
-      documentUrlPatterns: ["http://*/*", "https://*/*", "file:///*"]
-    }, () => { void chrome.runtime.lastError; });
+    for (const [id, title] of [[CHECK_MENU, "Check selection eligibility"], [CALCULATOR_MENU, "Add to Calculator"]]) {
+      chrome.contextMenus.create({
+        id, title,
+        contexts: ["selection"],
+        documentUrlPatterns: ["http://*/*", "https://*/*", "file:///*"]
+      }, () => { void chrome.runtime.lastError; });
+    }
   });
 });
 
@@ -46,13 +52,15 @@ async function handlePanelMessage(message) {
     case "clear-data":
       await clearData((tabId, documentId) => sendToPage(tabId, documentId, { type: "disconnect" }));
       return { status: "ok" };
+    case "calculator-update":
+      return { status: await updateCalculator(message) };
     case "page-status":
     case "connect-page": {
       if (!Number.isInteger(message.windowId) || message.windowId < 0) return { status: "invalid" };
       const [tab] = await chrome.tabs.query({ active: true, windowId: message.windowId });
       if (!Number.isInteger(tab?.id)) return { status: "unavailable" };
       if (message.type === "connect-page") {
-        return message.tabId === tab.id ? connectPage(tab.id) : { status: "disconnected" };
+        return message.tabId === tab.id ? connectPage(tab) : { status: "disconnected" };
       }
       const page = await getPage(tab.id);
       if (!page) return { status: "disconnected" };
@@ -66,23 +74,61 @@ async function handlePanelMessage(message) {
   }
 }
 
-async function connectPage(tabId) {
+async function updateCalculator({ action, id, text }) {
+  if (action === "clear") {
+    await setCalculatorEntries([]);
+    return "ok";
+  }
+  if (!["add", "edit", "remove"].includes(action)) return "invalid";
+  if (action !== "add" && typeof id !== "string") return "invalid";
+
+  const entries = await getCalculatorEntries();
+  const index = entries.findIndex(entry => entry.id === id);
+  if (action !== "add" && index === -1) return "missing-entry";
+  if (action === "remove") {
+    entries.splice(index, 1);
+  } else {
+    const parsed = parseNumber(text);
+    if (parsed.error) return parsed.error;
+    if (action === "add") {
+      if (entries.length === CALCULATOR_LIMIT) return "list-full";
+      entries.push({ id: crypto.randomUUID(), value: parsed.value });
+    } else {
+      entries[index] = { id, value: parsed.value };
+    }
+  }
+  await setCalculatorEntries(entries);
+  return "ok";
+}
+
+async function connectPage({ id: tabId, url }) {
+  if (url && !/^(?:https?|file):\/\//i.test(url)) return { status: "unsupported-page" };
+
   let injection;
   try {
     [injection] = await chrome.scripting.executeScript({
       target: { tabId },
       files: ["content.js"]
     });
-  } catch {
-    return { status: "unavailable" };
+  } catch (error) {
+    // Chrome may omit tab.url until access is granted. Use its error only to classify the failure.
+    const reason = error?.message ?? "";
+    if (/chrome(?:-extension|-untrusted)?:\/\/|devtools:\/\//i.test(reason)) {
+      return { status: "unsupported-page" };
+    }
+    if (/^file:\/\//i.test(url ?? "") || /file:\/\/|file URLs?/i.test(reason)) {
+      const allowed = await chrome.extension.isAllowedFileSchemeAccess().catch(() => null);
+      return { status: allowed === false ? "file-access-disabled" : "file-access-unavailable" };
+    }
+    return { status: "tab-access-unavailable" };
   }
   if (injection?.frameId !== 0 || typeof injection.documentId !== "string" || !injection.documentId) {
-    return { status: "unavailable" };
+    return { status: "connection-failed" };
   }
 
   const { documentId } = injection;
   const reply = await sendToPage(tabId, documentId, { type: "connect" });
-  if (reply?.status !== "connected") return { status: "unavailable" };
+  if (reply?.status !== "connected") return { status: "connection-failed" };
   await setPage(tabId, { documentId, result: null });
   return { status: "connected", result: null };
 }
@@ -96,8 +142,8 @@ async function sendToPage(tabId, documentId, message) {
 }
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId !== MENU_ID || !Number.isInteger(tab?.id)) return;
-  // Read routing metadata only. Chrome may supply selectionText for excluded fields.
+  const capture = info.menuItemId === CALCULATOR_MENU;
+  if ((!capture && info.menuItemId !== CHECK_MENU) || !Number.isInteger(tab?.id)) return;
   const tabId = tab.id;
   const mainFrame = info.frameId === 0 || (info.frameId === undefined && info.frameUrl === undefined);
   const pageUrl = mainFrame && typeof info.pageUrl === "string" ? info.pageUrl : null;
@@ -106,12 +152,31 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     if (!page) return;
     // An invalid source or unreadable rules still consume the pending gesture.
     const exclusions = pageUrl ? await getExclusions().catch(() => null) : null;
-    const reply = await sendToPage(tabId, page.documentId, { type: "check-selection", pageUrl, exclusions });
-    const result = ["page-text", "field", "excluded"].includes(reply?.result)
+    const reply = await sendToPage(tabId, page.documentId, {
+      type: capture ? "read-selection" : "check-selection", pageUrl, exclusions, maxLength: MAX_NUMBER_TEXT
+    });
+    let result = ["page-text", "field", "excluded"].includes(reply?.result)
       ? reply.result : "unknown";
+    if (capture && (result === "page-text" || result === "field")) {
+      result = await captureNumber(reply.text, info);
+    }
     if (result !== page.result) await setPage(tabId, { documentId: page.documentId, result });
   }).catch(() => {});
 });
+
+async function captureNumber(text, info) {
+  if (typeof text !== "string" || text.length > MAX_NUMBER_TEXT) return "calculator-invalid";
+  // The browser payload only corroborates an already eligible DOM selection.
+  const selected = info.selectionText;
+  if (typeof selected !== "string" || selected.length > MAX_NUMBER_TEXT || text.trim() !== selected.trim()) {
+    return "unknown";
+  }
+  const result = await updateCalculator({ action: "add", text }).catch(() => "error");
+  if (result === "ok") return "calculator-added";
+  if (result === "list-full") return "calculator-full";
+  if (result === "out-of-range") return "calculator-range";
+  return result === "error" ? "calculator-error" : "calculator-invalid";
+}
 
 chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === "loading" || change.url !== undefined) {

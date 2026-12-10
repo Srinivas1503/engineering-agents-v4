@@ -6,9 +6,15 @@
   const editableSelector = "[contenteditable], [role='textbox']";
   const ignoredLabelSelector = "input, textarea, select, button, script, style, " + editableSelector;
   const inputTypes = new Set(["text", "search", "email", "tel", "url", "number", "checkbox", "radio"]);
-  const sensitiveWords = /\b(password|passwd|passcode|pwd|otp|totp|pin|cv[cv]2?|csc|cid|one time (code|password)|(?:verification|authentication|security|2fa|mfa) code|credit card|debit card|payment card|(?:card|cc) (number|num|no|holder|name|exp|expiry|expiration|code|pin)|cardholder|cardnumber|ccnumber|ccnum|ccno|pan)\b/i;
+  const sensitiveWords = /\b(password|passwd|passcode|pwd|otp|totp|pin|(?:cvc|cvv|ccv)2?|csc|cid|one time (code|password)|(?:verification|authentication|security|2fa|mfa) code|credit card|debit card|payment card|(?:card|cc) (number|num|no|holder|name|exp|expiry|expiration|code|pin|verification value)|cardholder|cardnumber|ccnumber|ccnum|ccno|pan)\b/i;
   let connectedUrl;
   let context;
+
+  function isMasked(element) {
+    if (!element) return false;
+    const masking = getComputedStyle(element).getPropertyValue("-webkit-text-security");
+    return Boolean(masking && masking !== "none");
+  }
 
   // Read label metadata without looking at field values or file contents.
   function labelText(element) {
@@ -46,7 +52,7 @@
     return metadata.some(text => sensitiveWords.test(text
       .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
       .replace(/([a-z\d])([A-Z])/g, "$1 $2")
-      .replace(/[^\p{L}\p{N}]+/gu, " ")));
+      .replace(/[^\p{L}\p{N}]+/gu, " "))) || isMasked(field);
   }
 
   function selectionSource(target) {
@@ -74,31 +80,40 @@
       : null;
   }
 
-  function checkSelection(pageUrl, identifiers) {
+  function checkSelection(pageUrl, identifiers, maxLength) {
     const observed = context;
     context = null;
     if (!Array.isArray(identifiers) || identifiers.some(id => typeof id !== "string")
       || pageUrl !== location.href || !observed?.source || observed.url !== pageUrl
       || performance.now() - observed.time > 60000) {
-      return "unknown";
+      return { result: "unknown" };
     }
 
     const source = selectionSource(observed.target);
-    if (!source) return "unknown";
+    if (!source) return { result: "unknown" };
     const exclusions = new Set(identifiers);
     if (source.field) {
       const field = source.field;
-      if (field !== observed.source.field) return "unknown";
-      if (isExcludedField(field, exclusions)) return "excluded";
-      return document.activeElement === field && Number.isInteger(source.start)
-        && source.end > source.start && source.start === observed.source.start
-        && source.end === observed.source.end ? "field" : "unknown";
+      if (field !== observed.source.field) return { result: "unknown" };
+      if (isExcludedField(field, exclusions)) return { result: "excluded" };
+      if (document.activeElement !== field || !Number.isInteger(source.start) || !Number.isInteger(source.end)
+        || source.end <= source.start || source.start !== observed.source.start
+        || source.end !== observed.source.end) return { result: "unknown" };
+      return selectionReply("field", source, maxLength);
     }
 
     if (source.node !== observed.source.node || source.start !== observed.source.start
-      || source.end !== observed.source.end) return "unknown";
-    const labeledField = source.node.parentElement?.closest("label")?.control;
-    return labeledField && isExcludedField(labeledField, exclusions) ? "excluded" : "page-text";
+      || source.end !== observed.source.end) return { result: "unknown" };
+    const element = source.node.parentElement;
+    const labeledField = element?.closest("label")?.control;
+    if ((labeledField && isExcludedField(labeledField, exclusions)) || isMasked(element)) return { result: "excluded" };
+    return selectionReply("page-text", source, maxLength);
+  }
+
+  function selectionReply(result, { field, node, start, end }, maxLength) {
+    if (!Number.isInteger(maxLength) || maxLength <= 0 || end - start > maxLength) return { result };
+    const text = field ? field.value.slice(start, end) : node.substringData(start, end - start);
+    return { result, text };
   }
 
   function disconnect() {
@@ -127,8 +142,10 @@
         respond({ status: connectedUrl ? "connected" : "disconnected" });
         break;
       case "check-selection":
+      case "read-selection":
         if (connectedUrl !== location.href) disconnect();
-        respond({ result: checkSelection(message.pageUrl, message.exclusions) });
+        respond(checkSelection(message.pageUrl, message.exclusions,
+          message.type === "read-selection" ? message.maxLength : undefined));
         break;
     }
   });
