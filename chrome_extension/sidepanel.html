@@ -21,8 +21,12 @@
         <option value="light">Light</option>
         <option value="dark">Dark</option>
       </select>
+      <button id="close-panel" type="button" aria-label="Close Form Helper panel" title="Close Form Helper panel" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
     </div>
     <p id="theme-status" role="status"></p>
+    <p id="panel-status" role="status"></p>
     <div class="connection">
       <span id="connection-indicator" data-state="checking">Checking</span>
       <button id="connect" type="button" disabled>Connect to page</button>
