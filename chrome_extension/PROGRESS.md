@@ -220,7 +220,7 @@ Planning completed on 2026-12-11. Reviewed AGENTS.md, REQUIREMENTS.md, ENHANCEME
 | 13 · Calculator Improvements | Implemented | Batch number capture, operand selection and order, mixed-currency handling, compatibility with legacy entries and all existing operations. |
 | 14 · Reference Profile Improvements | Implemented | Personal and Blank templates, capture candidate choice, overwrite confirmation, stale-target rejection, profile persistence and invalidation. |
 | 15 · Verification Mapping and Bulk Verification | Implemented | Form detection, suggested and manual mappings, saved mapping reuse, bulk and individual checks, and the reference-aware overview. Native Chrome checks remain pending. |
-| 16 · Detailed Form Differences Page | Planned | Baseline and checkpoint rendering, changed/all filters, themes and temporary source-scoped access and expiry. |
+| 16 · Detailed Form Differences Page | Implemented | Baseline and checkpoint rendering, changed/all filters, themes and temporary source-scoped access and expiry. |
 | 17 · Quick Actions Toolbar | Planned | Connected-page activation, four actions, clipboard and positioning, sensitive-source rejection and teardown. |
 | 18 · Locate Field and New Record | Planned | Read-only navigation and highlighting, reset isolation, shared calculator clearing, retained saves and next-record profile confirmation. |
 | 19 · Integration and Regression Testing | Planned | Fictional fixture coverage, automated and native Chrome results, storage and permissions audit, and the v1.2.0 release acceptance record. |
@@ -348,3 +348,23 @@ Eligible controls with unreadable values remain in the overview and produce **No
 - **Passed 267 worker and regression assertions**, including 16 new checks for incomplete reads, duplicate controls after saved reuse, unreadable values, and conflicting field hints. Reran manual mapping, saved-template reuse, bulk and individual verification, profile invalidation, and tab and document boundary checks.
 - **Passed 47 mocked content assertions and 42 mocked mapping-panel assertions.** Content coverage includes latest choice values, choice definition changes, form identity changes, and detection without reading excluded values. Panel coverage includes review controls, counts, all four filters, and point-in-time expected and actual values.
 - **Native Chrome checks pending.** Follow the [verification checks](README.md#verification-checks) for pointer and keyboard behavior, theme and narrow-panel layout, new duplicates and choice changes, browser restart and saved-mapping lifecycle, and ordinary form submission. Detection remains bounded and limited to connected main-document standard controls. Saved templates ignore URL queries and fragments, so forms that differ only there and expose identical form and field metadata cannot be distinguished.
+
+### Phase 16 acceptance
+
+Implemented on 2026-12-11. **Open Detailed Comparison** opens an extension-owned tab for the displayed initial or checkpoint comparison. It reuses the existing field pairing and classification to show previous and current values in two columns, with changed-field emphasis, a summary, and changed/all filters. The detailed tab shares the side panel's Light, Dark, and System colors.
+
+The URL has only an opaque identifier. A session-only binding ties the opening tab to the source tab, document, and comparison revision. The worker reads the existing snapshots when authorized, so no additional copy of captured form values is stored. New comparisons, reset, checkpoint deletion, and source navigation expire old views. Same-document form replacement is checked on access and when the detailed tab regains focus.
+
+- **Passed 296 mocked worker and regression assertions**, including 29 new checks for baseline and checkpoint access, changed and unchanged rows, legacy comparison records, source and viewer identity, stale links, rejection of webpage and subframe senders, retry after a timeout, and invalidation.
+- **Passed 19 mocked detailed-page and static assertions.** Checked literal rendering, previous/current layout bindings, filters, summary, theme changes, expiry cleanup, and unchanged permissions.
+- **Native Chrome checks pending.** Follow the [detailed comparison checks](README.md#detailed-comparison) for actual tab creation, theme and narrow-width rendering, copied links, source lifecycle and restart, exclusions, and native form submission.
+
+### Phase 16 follow-up review
+
+Reviewed the detailed comparison against ENHANCEMENTS_V2.md on 2026-12-11. The worker now checks the stored comparison revision before contacting the source, so a replaced comparison expires even if the source page is stalled. Navigating away in the viewer tab removes its binding. Reloading the same authorized viewer keeps the binding while the source comparison is current.
+
+The detail renderer uses one set of paired rows for both filters. Unrelated checkpoint additions or deletions do not redraw an unchanged comparison. Populated fields highlight the current value, cleared fields highlight the previous value, and the columns stack in very narrow windows. The side panel uses the same field alignment and change rules as before.
+
+- **Passed 304 worker and regression assertions**, including eight new checks for duplicate-label alignment, long values, unpaired fields, accurate change counts, stale revisions with an unavailable source, and viewer reload and navigation.
+- **Passed 24 mocked detailed-page and static assertions.** Checked both filters, literal values, changed-cell emphasis, responsive CSS, theme behavior and expiry cleanup.
+- **Native Chrome checks pending.** Use the [detailed comparison checks](README.md#detailed-comparison) to verify actual tab and URL behavior, keyboard use, themes, long multiline text and narrow layouts, source and viewer lifecycle, and ordinary form submission. Same-document form replacement is checked on access or focus.

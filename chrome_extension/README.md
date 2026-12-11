@@ -127,6 +127,15 @@ Each tab and document keeps its own temporary highlight checklist, form results,
 
 ### Form Differences checks
 
+#### Detailed comparison
+
+1. Connect to the fictional fixture, capture an initial snapshot, and create a named checkpoint. Populate Notes, change Quantity, and clear Customer name. Compare against the checkpoint and click **Open Detailed Comparison**. The new tab shows the chosen checkpoint, change summary, field labels, and previous and current values side by side.
+2. Switch between **Changed fields only** and **All comparable fields**. Confirm the summary stays the same, unchanged fields appear in the second view, and replaced or missing fields are listed separately. Try a long multiline Notes value and a narrow tab width. Values wrap and stack in very narrow windows. Confirm a populated field highlights only its current value, and a cleared field only its previous value. Change the panel theme and verify that the detailed page follows Light, Dark, and System.
+3. Check that the tab’s URL fragment is an opaque identifier. Paste the URL into a different tab and expect an unavailable message. Reload the authorized tab to verify that the same comparison stays available. Navigate that viewer tab away, then go back and check that access has expired.
+4. Run a new comparison, reset the form session, delete the source checkpoint, or reload or close the source tab in separate trials. Return to the detailed tab and confirm the old values are gone. Repeat with the fixture’s same-URL form replacement or a new field exclusion. The comparison is a snapshot of the recorded reads. Webpage edits appear after a new comparison.
+
+#### Side panel and checkpoint checks
+
 1. Connect to `test-page.html` and open **Form Differences**. Choose **Order form** and click **Capture initial snapshot**. Enter a name and choose **Create checkpoint**. Confirm the checkpoint name and timestamp appear in **Compare against**.
 2. Add text to **Notes**, change **Quantity**, clear **Customer name**, and change the gift checkbox, delivery dropdown, order tags and receipt radio group. Select **Initial snapshot** and click **Compare current form**. Check the previous and current values, state labels, and total. Confirm a radio group counts as one field. Click **Go to field** and confirm Chrome scrolls without changing the value. Compare again with **No delivery charge** selected and expect **Modified**. Choose **Choose a method** and expect **Cleared**. Select a valid delivery method before the submission check.
 3. Create a second checkpoint, make another edit, and compare against the new checkpoint. Only edits since that checkpoint should appear. Delete it, then try **Reset form session**. Both actions should remove the corresponding comparison data.
@@ -134,7 +143,7 @@ Each tab and document keeps its own temporary highlight checklist, form results,
 5. Select **Secondary form**, capture it, edit its fictional note and the simulated sensitive fields, and compare. Only the eligible note should appear. Repeat on the Order form after adding `internal_note` in **Additional field exclusions**. Changing the membership of the exclusion list clears existing form sessions. Saving an unchanged list keeps them.
 6. Open the fixture in two tabs and capture each tab separately. Reload or navigate one tab and confirm only that tab loses its session. Submit the fictional order locally with Form Helper enabled and disabled and confirm the same form behavior.
 
-Form Differences checks standard HTML forms in the connected main document. When several forms are present, select the target explicitly. Each tab retains one form session, and taking an initial snapshot of another form replaces it. Comparisons run on demand. Replaced, removed or newly added controls without the same identity appear separately from the changed-field count. Unreadable or oversized values are skipped. Hidden fields may be unavailable for navigation. Each session supports up to ten checkpoints.
+Form Differences checks standard HTML forms in the connected main document. When several forms are present, select the target explicitly. Each tab retains one form session, and taking an initial snapshot of another form replaces it. Comparisons run on demand. Replaced, removed or newly added controls without the same identity appear separately from the changed-field count. Unreadable or oversized values are skipped. Hidden fields may be unavailable for navigation. Each session supports up to ten checkpoints. The detailed page reuses the temporary snapshots through the source form session and clears expired views when checked.
 
 ### Phase 8 panel and theme checks
 
@@ -231,4 +240,6 @@ The extension works locally. It uses `chrome.storage.session` for working profil
 | `features/references.js` | Profile and field management, capture assignment and explicit saves. |
 | `features/verification.js` | Field identification, value comparison and checklist controls. |
 | `features/form-differences.js` | Snapshot and checkpoint management, comparison, and form differences controls. |
+| `comparison.html`, `comparison.css`, `comparison.js` | Detailed comparison tab and filters. |
+| `theme.css` | Shared theme tokens for the panel and comparison tab. |
 | `test-page.html` | Local fixture with fictional values, form controls and same-URL replacement controls. |

@@ -229,6 +229,8 @@ Phase 15 is implemented. Temporary confirmations and point-in-time results use d
 
 ### Phase 16 — Detailed Form Differences Page
 
+Implemented with a dedicated extension tab and session-only links to the selected form comparison. See [Phase 16 acceptance](PROGRESS.md#phase-16-acceptance).
+
 - Add **Open Detailed Comparison** to the existing panel flow. Open a small extension-owned page in a new tab for the current comparison, with the initial snapshot or named checkpoint, its timestamp where available, and the existing previous/current data. Share `compareForms` and formatting, adding unchanged paired rows for the **All comparable fields** filter and keeping unpaired fields separately reported. Use readable previous and current columns, labeled change states, summary counts and existing theme tokens. Wrap long values and keep the layout readable at narrow widths.
 - Reuse the stored snapshots through an opaque comparison identifier, with a narrow worker read route for the detail page and validation of the opening/detail tab and source context. Invalidate or clear the view on a new comparison replacing it, the source checkpoint being deleted, form replacement, reset, exclusion changes or source navigation/close. Expired links show an unavailable state without stale values. A detail tab does not gain host access.
 - **Acceptance and checks.** Compare both the initial snapshot and a checkpoint with populated, modified, cleared, unchanged and unpaired rows. Verify filter totals, long values, theme changes and literal rendering of markup-like values. Inspect the URL and storage, then test mismatched source tabs, snapshot reset, deleted checkpoint, reload and opened detail tabs after a source context changes.
