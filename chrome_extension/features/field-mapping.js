@@ -1,5 +1,5 @@
 import {
-  EXCLUSIONS_KEY, PAGE_PREFIX, REFERENCES_KEY, SAVED_MAPPING_LIMIT,
+  EXCLUSIONS_KEY, PAGE_PREFIX, RECORD_PREFIX, REFERENCES_KEY, SAVED_MAPPING_LIMIT,
   getReferenceState, getSavedMappings, isFormId, referenceText, saveMappings, setPage, validFormSnapshot
 } from "../storage.js";
 import { compareReference, fieldKey, statusLabels, verificationExplanation } from "./verification.js";
@@ -106,11 +106,20 @@ export async function handleFieldMapping(page, message, sendPage, getExclusions)
   }
   const { action, tabId, documentId, formId, profileId, fieldId, referenceId, referenceName } = message;
   if (page.documentId !== documentId || !isFormId(formId)
-    || !["detect", "confirm", "reject", "save", "reuse", "delete", "verify-all", "verify-field"].includes(action)) {
+    || !["detect", "confirm", "reject", "save", "reuse", "delete", "verify-all", "verify-field", "locate"].includes(action)) {
     return { status: "unavailable" };
   }
   const { profiles, activeId } = await getReferenceState();
   const profile = profiles.find(item => item.id === activeId);
+  if (action === "locate") {
+    const mapping = page.fieldMapping;
+    const decision = mapping?.decisions.find(item => item.fieldId === fieldId && item.referenceId);
+    if (!isFormId(fieldId) || !profile || profile.id !== profileId || mapping?.profileId !== profile.id
+      || mapping.formId !== formId || !decision) return { status: "field-unavailable" };
+    const reply = await sendPage({ type: "go-to-form-field", formId, fieldId, mapped: true,
+      fromSaved: decision.fromSaved === true, exclusions: await getExclusions() });
+    return { status: reply?.status === "ok" ? "ok" : "field-unavailable" };
+  }
   const review = action === "confirm" || action === "reject";
   const verifying = action === "verify-all" || action === "verify-field";
   if (((review || verifying || action === "save" || action === "reuse") && (!profile || profile.id !== profileId))
@@ -303,6 +312,7 @@ export function setupFieldMapping(send, context) {
   const filter = document.querySelector("#mapping-filter");
   const filterEmpty = document.querySelector("#mapping-filter-empty");
   let documentId;
+  let recordId;
   let revision = 0;
   let view;
   let port;
@@ -321,6 +331,7 @@ export function setupFieldMapping(send, context) {
     actions.hidden = true;
     view = undefined;
     documentId = undefined;
+    recordId = undefined;
     controls.disabled = false;
     form.replaceChildren(option("", "Choose a form"));
     form.disabled = refresh.disabled = true;
@@ -344,11 +355,12 @@ export function setupFieldMapping(send, context) {
   async function request(action, data) {
     const current = ++revision;
     controls.disabled = true;
-    const reply = await send({ type: "verification-mapping", ...context(), action, ...data });
+    const reply = await send({ type: "verification-mapping", ...context(), action, recordId, ...data });
     if (current !== revision) return null;
     controls.disabled = false;
     if (reply.status === "ok") return reply;
-    if (!["unnamed-form", "ambiguous-save", "no-confirmations", "no-saved-mappings", "saved-limit", "incomplete-form"].includes(reply.status)) {
+    if (!["unnamed-form", "ambiguous-save", "no-confirmations", "no-saved-mappings", "saved-limit", "incomplete-form",
+      "confirm-profile", "field-unavailable"].includes(reply.status)) {
       results.replaceChildren();
       filterEmpty.hidden = true;
       actions.hidden = true;
@@ -358,6 +370,8 @@ export function setupFieldMapping(send, context) {
       disconnected: "Connect to the page before finding forms.",
       "form-unavailable": "The form changed. Choose Find forms again.",
       "target-changed": "The field or reference changed. Refresh fields and review the mapping again.",
+      "confirm-profile": "Confirm the reference profile at the top of Form Helper before verifying.",
+      "field-unavailable": "This field is missing, excluded or ambiguous. Refresh fields and review the mapping.",
       "unnamed-form": "This form has no unique identifier for saved mappings.",
       "ambiguous-save": "A confirmed field has no unique saved identifier. Review the mappings before saving.",
       "no-confirmations": "Confirm at least one mapping before saving.",
@@ -443,7 +457,15 @@ export function setupFieldMapping(send, context) {
       verify.textContent = result.checkedAt ? "Verify again" : "Verify field";
       verify.setAttribute("aria-label", verify.textContent + " for " + fieldName);
       verify.addEventListener("click", () => detect("verify-field", field.id, null, view.profileId));
-      row.append(verify);
+      const locate = document.createElement("button");
+      locate.type = "button";
+      locate.textContent = "Locate Field";
+      locate.setAttribute("aria-label", "Locate " + fieldName);
+      locate.addEventListener("click", async () => {
+        const reply = await request("locate", { documentId, formId: view.formId, fieldId: field.id, profileId: view.profileId });
+        if (reply) status.textContent = "Field highlighted on the page.";
+      });
+      row.append(verify, locate);
     }
     return row;
   }
@@ -571,6 +593,7 @@ export function setupFieldMapping(send, context) {
     const reply = await request("forms");
     if (!reply) return;
     documentId = reply.documentId;
+    recordId = reply.recordId;
     form.append(...reply.forms.map(item => option(item.id, item.label)));
     form.disabled = !reply.forms.length;
     if (reply.forms.length === 1) form.value = reply.forms[0].id;
@@ -593,8 +616,11 @@ export function setupFieldMapping(send, context) {
   refresh.addEventListener("click", () => detect());
   chrome.storage.onChanged.addListener((changes, area) => {
     if (!documentId) return;
-    const page = changes[PAGE_PREFIX + context().tabId];
-    if (area === "session" && page && page.newValue?.documentId !== documentId) {
+    const { tabId } = context();
+    const page = changes[PAGE_PREFIX + tabId];
+    const record = changes[RECORD_PREFIX + tabId];
+    if (area === "session" && ((page && page.newValue?.documentId !== documentId)
+      || (record && record.newValue?.id !== recordId))) {
       clearPage();
     } else if ((area === "session" && Object.hasOwn(changes, REFERENCES_KEY))
       || (area === "local" && Object.hasOwn(changes, EXCLUSIONS_KEY))) {

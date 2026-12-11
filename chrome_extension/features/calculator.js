@@ -381,8 +381,8 @@ export async function setupCalculator(send, initialChoices, context) {
     }
   });
   await Promise.all([restoreOperation, refresh()]);
-  return () => {
+  return ({ keepOperation = false } = {}) => {
     resetEditor();
-    resetOperation();
+    if (!keepOperation) resetOperation();
   };
 }
