@@ -1,6 +1,6 @@
 import {
   CALCULATOR_LIMIT, PANEL_SECTION_KEY, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, getPanelChoices,
-  getTheme, parseExclusions, prepareLocalStorage, referenceText, removeFormSession, removePage, resetPageResults,
+  getTheme, isFormId, parseExclusions, prepareLocalStorage, referenceText, removeFormSession, removePage, resetPageResults,
   saveExclusions, savePanelChoice, saveTheme, setCalculatorEntries, setPage, withoutReferenceDraft
 } from "./storage.js";
 import { MAX_NUMBER_TEXT, capturedNumbers, parseNumber } from "./features/calculator.js";
@@ -95,7 +95,7 @@ async function handlePanelMessage(message, sender) {
     case "references-update": {
       const status = await handleReferenceUpdate(message);
       const request = selection;
-      if (request?.reference && !await referenceTargetIsCurrent(request).catch(() => false)) {
+      if ((request?.reference || request?.mapping) && !await referenceTargetIsCurrent(request).catch(() => false)) {
         finishSelection(request, { status: "cancelled" });
       }
       return { status };
@@ -147,7 +147,7 @@ function finishSelection(request, result) {
 }
 
 async function referenceTargetIsCurrent(request) {
-  const { profileId, fieldId, profileName, fieldName, value } = request.reference;
+  const { profileId, fieldId, profileName, fieldName, value } = request.reference ?? request.mapping;
   const current = await getReferenceCaptureTarget(profileId, fieldId);
   return current?.profileName === profileName && current.fieldName === fieldName && current.value === value;
 }
@@ -243,11 +243,12 @@ chrome.runtime.onConnect.addListener(owner => {
     owner.onMessage.removeListener(start);
     if (message?.type !== "start" || !Number.isInteger(message.tabId) || message.tabId < 0
       || !Number.isInteger(message.windowId) || message.windowId < 0
-      || (message.feature !== undefined && !["calculator", "references"].includes(message.feature)) || selection) {
+      || (message.feature !== undefined && !["calculator", "references", "mapping"].includes(message.feature)) || selection) {
       owner.postMessage({ status: selection ? "busy" : "unavailable" });
       return;
     }
     const calculator = message.feature === "calculator";
+    const mapping = message.feature === "mapping";
     request = { owner, ownerDocument: sender.documentId, tabId: message.tabId, windowId: message.windowId };
     selection = request;
     request.timer = setTimeout(() => finishSelection(request, { status: "cancelled" }), 50000);
@@ -258,8 +259,11 @@ chrome.runtime.onConnect.addListener(owner => {
       if (message.feature === "references") {
         request.reference = await getReferenceCaptureTarget(message.profileId, message.fieldId);
       }
+      if (mapping && page && page.documentId === message.documentId && isFormId(message.formId)) {
+        request.mapping = await getReferenceCaptureTarget(message.profileId, message.fieldId);
+      }
       if (selection !== request) return;
-      if (!page || (message.feature === "references" && !request.reference)) {
+      if (!page || (message.feature === "references" && !request.reference) || (mapping && !request.mapping?.value.trim())) {
         finishSelection(request, { status: "unavailable" });
         return;
       }
@@ -273,6 +277,19 @@ chrome.runtime.onConnect.addListener(owner => {
           if (selection !== request) return;
           if (current?.documentId !== page.documentId) {
             finishSelection(request, { status: "cancelled" });
+            return;
+          }
+          if (mapping) {
+            if (!await referenceTargetIsCurrent(request)) {
+              finishSelection(request, { status: "cancelled" });
+            } else if (result?.status === "captured" && typeof result.limited === "boolean" && Array.isArray(result.candidates)) {
+              const [field] = result.candidates;
+              if (result.limited || result.candidates.length !== 1) finishSelection(request, { status: "ambiguous" });
+              else if (field?.kind === "mapping-field" && isFormId(field.id)
+                && typeof field.label === "string" && field.label.length <= 120) {
+                finishSelection(request, { status: "selected-field", fieldId: field.id, label: field.label });
+              } else finishSelection(request, { status: "unavailable" });
+            } else finishSelection(request, { status: ["empty", "cancelled"].includes(result?.status) ? result.status : "unavailable" });
             return;
           }
           const accepted = validatedSelection(result);
@@ -291,7 +308,8 @@ chrome.runtime.onConnect.addListener(owner => {
       });
       pagePort.postMessage({
         exclusions, ...(calculator && { includeFieldHint: true }),
-        ...(request.reference && { preserveTextSpacing: true })
+        ...(request.reference && { preserveTextSpacing: true }),
+        ...(mapping && { mappingFormId: message.formId })
       });
     }).catch(() => finishSelection(request, { status: "unavailable" }));
   }

@@ -345,7 +345,7 @@ fieldset {
 #reference-preview { min-inline-size: 0; margin: 8px 0; padding: 8px; border-radius: 7px; }
 #verification-list select { display: block; inline-size: 100%; margin-block-start: 5px; }
 #mapping-controls { min-inline-size: 0; padding: 8px; border: 1px solid var(--border); border-radius: 7px; }
-#mapping-form, #mapping-fields select { display: block; inline-size: 100%; margin-block: 4px; }
+#mapping-form, #mapping-reference, #mapping-fields select { display: block; inline-size: 100%; margin-block: 4px; }
 #mapping-fields li button { margin-inline-end: 6px; }
 .verification-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; }
 

@@ -169,6 +169,21 @@
             <button id="mapping-refresh" type="button" disabled>Refresh fields</button>
           </div>
           <p id="mapping-status" role="status"></p>
+          <div id="mapping-actions" hidden>
+            <label for="mapping-reference">Reference field to map</label>
+            <select id="mapping-reference"><option value="">Choose a reference field</option></select>
+            <div class="reference-actions">
+              <button id="mapping-pick" type="button" disabled>Select webpage field</button>
+              <button id="mapping-confirm-picked" type="button" hidden>Confirm selected mapping</button>
+            </div>
+            <p id="mapping-picked" aria-live="polite"></p>
+            <div class="reference-actions">
+              <button id="mapping-save" type="button" disabled>Save confirmed mappings</button>
+              <button id="mapping-use-saved" type="button" disabled>Use saved mappings</button>
+              <button id="mapping-delete-saved" type="button" disabled>Delete saved mappings</button>
+            </div>
+            <ul id="mapping-unresolved" aria-label="Unresolved saved mappings" hidden></ul>
+          </div>
           <ul id="mapping-fields" aria-label="Detected form fields"></ul>
         </fieldset>
         <fieldset id="verification-options">

@@ -11,6 +11,8 @@ export const CALCULATOR_KEY = "calculatorEntries";
 export const CALCULATOR_LIMIT = 100;
 export const REFERENCES_KEY = "referenceState";
 export const SAVED_PROFILES_KEY = "savedReferenceProfiles";
+export const SAVED_MAPPINGS_KEY = "savedFieldMappings";
+export const SAVED_MAPPING_LIMIT = 30;
 export const REFERENCE_NAME_LIMIT = 100;
 export const REFERENCE_TEXT_LIMIT = 1500;
 export const PROFILE_LIMIT = 30;
@@ -187,6 +189,25 @@ export function withoutReferenceDraft({ referenceDraft, ...page }) {
 export async function saveReferenceProfiles(profiles) {
   await prepareLocalStorage();
   return chrome.storage.local.set({ [SAVED_PROFILES_KEY]: profiles });
+}
+
+export async function getSavedMappings() {
+  await prepareLocalStorage();
+  const stored = (await chrome.storage.local.get(SAVED_MAPPINGS_KEY))[SAVED_MAPPINGS_KEY];
+  if (stored === undefined) return [];
+  const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+  if (!Array.isArray(stored) || stored.length > SAVED_MAPPING_LIMIT
+    || !stored.every(item => digest(item?.key) && Array.isArray(item.fields)
+      && item.fields.length > 0 && item.fields.length <= 100
+      && item.fields.every(field => digest(field?.fieldKey) && digest(field.referenceKey))
+      && new Set(item.fields.map(field => field.fieldKey)).size === item.fields.length)
+    || new Set(stored.map(item => item.key)).size !== stored.length) throw new Error("Invalid saved mappings");
+  return stored.map(({ key, fields }) => ({ key, fields: fields.map(({ fieldKey, referenceKey }) => ({ fieldKey, referenceKey })) }));
+}
+
+export async function saveMappings(mappings) {
+  await prepareLocalStorage();
+  await chrome.storage.local.set({ [SAVED_MAPPINGS_KEY]: mappings });
 }
 
 function isIdentifier(value) {
