@@ -8,20 +8,63 @@
   <script type="module" src="sidepanel.js"></script>
 </head>
 <body>
-  <header>
-    <h1>Form Helper</h1>
-    <button id="connect" type="button" disabled>Connect to page</button>
+  <header class="panel-header">
+    <div class="header-top">
+      <div class="brand">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4 2 2 4-4"/>
+        </svg>
+        <h1>Form Helper</h1>
+      </div>
+      <select id="theme" aria-label="Theme" aria-describedby="theme-status" title="Theme">
+        <option value="system" selected>System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </div>
+    <p id="theme-status" role="status"></p>
+    <div class="connection">
+      <span id="connection-indicator" data-state="checking">Checking</span>
+      <button id="connect" type="button" disabled>Connect to page</button>
+    </div>
     <p id="page-status" role="status">Checking page access…</p>
   </header>
 
   <nav aria-label="Features">
-    <button type="button" data-section="calculator" aria-controls="feature" aria-current="true">Calculator</button>
-    <button type="button" data-section="references" aria-controls="feature">References</button>
-    <button type="button" data-section="verification" aria-controls="feature">Verification</button>
-    <button type="button" data-section="differences" aria-controls="feature">Form Differences</button>
-    <button type="button" data-section="scroll-map" aria-controls="feature">Scroll Map</button>
+    <button type="button" data-section="calculator" aria-controls="calculator" aria-current="true"
+      aria-label="Calculator" title="Calculator">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8m-8 4h2m4 0h2m-8 4h2m4 0h2"/>
+      </svg>
+      <span>Calculator</span>
+    </button>
+    <button type="button" data-section="references" aria-controls="references" aria-label="References" title="References">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="9" r="2"/><path d="M8 17a4 4 0 0 1 8 0"/>
+      </svg>
+      <span>References</span>
+    </button>
+    <button type="button" data-section="verification" aria-controls="verification" aria-label="Verification" title="Verification">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="12" r="8"/><path d="m8.5 12 2.5 2.5 4.5-5"/>
+      </svg>
+      <span>Verification</span>
+    </button>
+    <button type="button" data-section="differences" aria-controls="form-differences"
+      aria-label="Form Differences" title="Form Differences">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M4 6h6v12H4zm10 0h6v12h-6zM6 10h2m8 0h2m-2 4h2"/>
+      </svg>
+      <span>Differences</span>
+    </button>
+    <button type="button" data-section="scroll-map" aria-controls="scroll-map" aria-label="Scroll Map" title="Scroll Map">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8m-8 3h5m-5 4h8m-8 3h5"/>
+      </svg>
+      <span>Scroll Map</span>
+    </button>
   </nav>
-  <main>
+  <main id="panel-content" aria-label="Feature content and privacy settings" tabindex="0">
     <section id="feature" aria-labelledby="section-title">
       <h2 id="section-title">Calculator</h2>
       <div id="calculator">
@@ -48,8 +91,13 @@
           </select>
           <p id="calculator-operands"></p>
         </div>
-        <p><strong>Result</strong> <output id="calculator-result">Add a number to calculate.</output></p>
-        <button type="button" id="calculator-copy" disabled>Copy result</button>
+        <div class="calculator-result">
+          <div>
+            <strong>Result</strong>
+            <output id="calculator-result" aria-live="polite">Add a number to calculate.</output>
+          </div>
+          <button type="button" id="calculator-copy" disabled>Copy result</button>
+        </div>
         <p id="calculator-status" role="status"></p>
       </div>
       <div id="references" hidden>
@@ -140,29 +188,38 @@
           <svg id="scroll-map-image" viewBox="0 0 100 360" preserveAspectRatio="none"
             tabindex="0" role="slider" aria-label="Page position" aria-orientation="vertical"
             aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-describedby="scroll-map-hint">
+            <defs>
+              <pattern id="scroll-map-viewed-pattern" width="6" height="6" patternUnits="userSpaceOnUse">
+                <rect width="6" height="6"/><path d="M0 6 6 0"/>
+              </pattern>
+            </defs>
             <path id="scroll-map-coverage"></path>
             <g id="scroll-map-marks"></g>
             <rect id="scroll-map-viewport" x="0" width="100" height="0"></rect>
           </svg>
           <div class="scroll-map-legend" aria-label="Map legend">
             <span class="heading">Headings</span><span class="paragraph">Paragraphs</span>
-            <span class="field">Form fields</span><span class="viewed">Viewed</span><span class="unviewed">Unviewed</span>
+            <span class="field">Form fields</span>
+            <span class="viewed"><svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><rect width="12" height="12"/></svg>Viewed</span>
+            <span class="unviewed">Unviewed</span>
           </div>
           <p id="scroll-map-hint">Click the map or use the arrow keys to navigate. Shading shows areas that appeared in the viewport.</p>
         </div>
       </div>
     </section>
-    <section aria-labelledby="privacy-title">
-      <h2 id="privacy-title">Privacy</h2>
-      <form id="exclusions-form">
-        <label for="exclusions">Additional field exclusions</label>
-        <p id="exclusions-hint">Enter one exact field name or ID per line. Settings apply across pages.</p>
-        <textarea id="exclusions" rows="4" aria-describedby="exclusions-hint" spellcheck="false" autocomplete="off" readonly></textarea>
-        <button id="save-exclusions" type="submit" disabled>Save exclusions</button>
-      </form>
-      <button id="clear-data" type="button" disabled>Clear stored data</button>
-      <p id="settings-status" role="status"></p>
-    </section>
+    <details class="privacy-settings">
+      <summary>Privacy settings</summary>
+      <div class="privacy-content">
+        <form id="exclusions-form">
+          <label for="exclusions">Additional field exclusions</label>
+          <p id="exclusions-hint">Enter one exact field name or ID per line. Settings apply across pages.</p>
+          <textarea id="exclusions" rows="4" aria-describedby="exclusions-hint" spellcheck="false" autocomplete="off" readonly></textarea>
+          <button id="save-exclusions" type="submit" disabled>Save exclusions</button>
+        </form>
+        <button id="clear-data" type="button" disabled>Clear stored data</button>
+        <p id="settings-status" role="status"></p>
+      </div>
+    </details>
   </main>
 </body>
 </html>

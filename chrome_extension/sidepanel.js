@@ -1,11 +1,52 @@
-import { EXCLUSIONS_KEY, MAX_EXCLUSIONS_TEXT, PAGE_PREFIX } from "./storage.js";
+import { EXCLUSIONS_KEY, MAX_EXCLUSIONS_TEXT, PAGE_PREFIX, THEME_KEY } from "./storage.js";
 import { calculatorErrors, setupCalculator } from "./features/calculator.js";
 import { setupReferences } from "./features/references.js";
 import { setupVerification } from "./features/verification.js";
 import { setupFormDifferences } from "./features/form-differences.js";
 import { setupScrollMap } from "./features/scroll-map.js";
 
+const themeSelect = document.querySelector("#theme");
+const themeStatus = document.querySelector("#theme-status");
+const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+let themeRequest = 0;
+let savingTheme = false;
+
+function applyTheme(theme) {
+  themeSelect.value = theme;
+  document.documentElement.dataset.theme = theme === "system"
+    ? (systemTheme.matches ? "dark" : "light")
+    : theme;
+}
+
+applyTheme("system");
+systemTheme.addEventListener("change", () => {
+  if (themeSelect.value === "system") applyTheme("system");
+});
+
+async function refreshTheme(saveFailed = false) {
+  if (savingTheme) return;
+  const request = ++themeRequest;
+  const reply = await send({ type: "read-theme" });
+  if (request !== themeRequest) return;
+  if (reply.status === "ok") applyTheme(reply.theme);
+  themeStatus.textContent = saveFailed ? "Could not save the theme."
+    : reply.status !== "ok" ? "Could not load the saved theme." : "";
+}
+
+themeSelect.addEventListener("change", async () => {
+  const request = ++themeRequest;
+  const theme = themeSelect.value;
+  savingTheme = true;
+  applyTheme(theme);
+  themeStatus.textContent = "";
+  const reply = await send({ type: "save-theme", theme });
+  if (request !== themeRequest) return;
+  savingTheme = false;
+  await refreshTheme(reply.status !== "ok");
+});
+
 const connectButton = document.querySelector("#connect");
+const connectionIndicator = document.querySelector("#connection-indicator");
 const pageStatus = document.querySelector("#page-status");
 const settingsStatus = document.querySelector("#settings-status");
 const exclusionsInput = document.querySelector("#exclusions");
@@ -18,6 +59,7 @@ let savedExclusions = "";
 exclusionsInput.maxLength = MAX_EXCLUSIONS_TEXT;
 
 const navigation = document.querySelectorAll("[data-section]");
+const panelContent = document.querySelector("#panel-content");
 const calculator = document.querySelector("#calculator");
 const references = document.querySelector("#references");
 const verification = document.querySelector("#verification");
@@ -26,9 +68,11 @@ const scrollMap = document.querySelector("#scroll-map");
 const sectionTitle = document.querySelector("#section-title");
 for (const button of navigation) {
   button.addEventListener("click", () => {
+    if (button.hasAttribute("aria-current")) return;
     for (const item of navigation) item.removeAttribute("aria-current");
     button.setAttribute("aria-current", "true");
-    sectionTitle.textContent = button.textContent;
+    sectionTitle.textContent = button.getAttribute("aria-label");
+    panelContent.scrollTop = 0;
     const section = button.dataset.section;
     calculator.hidden = section !== "calculator";
     references.hidden = section !== "references";
@@ -86,11 +130,22 @@ async function refreshPage(type = "page-status") {
     "connection-failed": "Could not connect to this document. Reload the page, open Form Helper from the toolbar, and try again.",
     error: "Could not check page access. Try connecting again."
   };
+  const connectionState = {
+    connected: "Connected",
+    disconnected: "Not connected",
+    unavailable: "Unavailable",
+    "unsupported-page": "Unavailable"
+  };
+  connectionIndicator.dataset.state = Object.hasOwn(connectionState, reply.status) ? reply.status : "attention";
+  connectionIndicator.textContent = connectionState[connectionIndicator.dataset.state] ?? "Needs attention";
   pageStatus.textContent = eligibility[reply.result] ?? status[reply.status] ?? status.error;
 }
 
 connectButton.addEventListener("click", async () => {
   connectButton.disabled = true;
+  connectionIndicator.dataset.state = "checking";
+  connectionIndicator.textContent = "Checking";
+  pageStatus.textContent = "Connecting to the page…";
   await refreshPage("connect-page");
   connectButton.disabled = false;
 });
@@ -136,6 +191,8 @@ clearButton.addEventListener("click", async () => {
   const reply = await send({ type: "clear-data" });
   if (reply.status === "ok") {
     applyExclusions([], true);
+    themeStatus.textContent = "";
+    refreshTheme();
     resetCalculator();
     referencePanel.reset();
     verificationPanel.clearPage();
@@ -190,9 +247,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && Object.hasOwn(changes, EXCLUSIONS_KEY)) {
     refreshExclusions(changes[EXCLUSIONS_KEY].newValue === undefined);
   }
+  if (area === "local" && Object.hasOwn(changes, THEME_KEY)) refreshTheme();
 });
 
 setSettingsBusy(true);
+refreshTheme();
 const [initialTab] = await chrome.tabs.query({ active: true, windowId });
 activeTabId ??= initialTab?.id;
 const [resetCalculator] = await Promise.all([

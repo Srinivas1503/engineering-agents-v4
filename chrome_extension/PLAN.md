@@ -105,6 +105,8 @@ Follow [ENHANCEMENTS.md](ENHANCEMENTS.md) alongside the original requirements. I
 
 ### Phase 8 — Visual Redesign and Themes
 
+Implementation is recorded in [PROGRESS.md](PROGRESS.md#phase-8-acceptance). The [native Chrome checks](README.md#phase-8-panel-and-theme-checks) are pending.
+
 - Update `sidepanel.html` and `sidepanel.css` with the specified indigo and slate palettes, a compact header with an inline Form Helper icon, connection status and theme selector, and room for the Phase 9 close button. Keep the header and five-feature navigation visible while the content scrolls. Give each navigation button an inline SVG icon, an accessible name, a tooltip and a visible active and keyboard focus state.
 - Restyle existing controls and feature content, including the calculator result and operands, active profile and fields, verification statuses and values, form differences and checkpoints, and the Scroll Map and legend. Preserve existing control IDs and event hooks. Let long labels and values wrap, and stack comparisons when the panel is too narrow for two columns. Keep connection details, empty states and error messages readable. Put the existing privacy controls in a native disclosure that starts collapsed.
 - Add light, dark and system modes in `sidepanel.js` and `sidepanel.css` using shared CSS variables and the matching `color-scheme` for native controls. Add a validated theme preference through `storage.js` and the existing `background.js` settings flow. Default to system for a missing or invalid preference, apply changes immediately, and follow OS theme changes in system mode.
