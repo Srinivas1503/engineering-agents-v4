@@ -41,6 +41,7 @@ select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   font-size: 1rem;
 }
 .comparison-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.comparison-row > button { margin: 7px 12px; }
 .comparison-cell { min-inline-size: 0; padding: 10px 12px; }
 .comparison-cell + .comparison-cell { border-inline-start: 1px solid var(--border); }
 .comparison-cell dt { font-family: system-ui, sans-serif; font-weight: 650; margin-block-end: 4px; }

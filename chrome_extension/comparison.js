@@ -53,7 +53,19 @@ function renderRows() {
     const values = document.createElement("dl");
     values.className = "comparison-values";
     values.append(cell("Previous", field.before), cell("Current", field.after));
-    row.append(heading, values);
+    const locate = document.createElement("button");
+    locate.type = "button";
+    locate.textContent = "Locate Field";
+    locate.setAttribute("aria-label", "Locate " + field.label);
+    locate.addEventListener("click", async () => {
+      const request = version;
+      const reply = await chrome.runtime.sendMessage({ type: "comparison-locate", id: comparison.id, fieldId: field.id })
+        .catch(() => ({ status: "error" }));
+      if (request !== version) return;
+      status.hidden = reply?.status === "ok";
+      status.textContent = status.hidden ? "" : "The source field is unavailable. Compare the form again if it changed.";
+    });
+    row.append(heading, values, locate);
     return row;
   }));
   empty.textContent = filter.value === "all" ? "No comparable fields." : "No changed fields.";

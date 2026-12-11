@@ -1,5 +1,6 @@
 import {
-  DEFAULT_PANEL_SECTION, EXCLUSIONS_KEY, MAX_EXCLUSIONS_TEXT, PAGE_PREFIX, PANEL_SECTION_KEY, QUICK_ACTIONS_KEY, THEME_KEY
+  DEFAULT_PANEL_SECTION, EXCLUSIONS_KEY, MAX_EXCLUSIONS_TEXT, PAGE_PREFIX, PANEL_SECTION_KEY, QUICK_ACTIONS_KEY,
+  RECORD_PREFIX, REFERENCES_KEY, THEME_KEY
 } from "./storage.js";
 import { calculatorErrors, setupCalculator } from "./features/calculator.js";
 import { setupReferences } from "./features/references.js";
@@ -48,6 +49,12 @@ themeSelect.addEventListener("change", async () => {
 });
 
 const connectButton = document.querySelector("#connect");
+const newRecord = document.querySelector("#new-record");
+const confirmProfile = document.querySelector("#confirm-record-profile");
+const recordStatus = document.querySelector("#record-status");
+let recordTarget;
+let recordBusy = false;
+let resetCalculator = () => {};
 const connectionIndicator = document.querySelector("#connection-indicator");
 const pageStatus = document.querySelector("#page-status");
 const settingsStatus = document.querySelector("#settings-status");
@@ -124,8 +131,21 @@ const formPanel = setupFormDifferences(send, () => ({ windowId, tabId: activeTab
 
 async function refreshPage(type = "page-status") {
   const request = ++pageRequest;
-  const reply = await send({ type, windowId, tabId: activeTabId });
+  const tabId = activeTabId;
+  const reply = await send({ type, windowId, tabId });
   if (request !== pageRequest) return;
+  recordTarget = reply.status === "connected" && reply.documentId ? {
+    tabId, windowId, documentId: reply.documentId, recordId: reply.recordId ?? null, profileId: reply.profile?.id
+  } : undefined;
+  newRecord.disabled = recordBusy || !recordTarget;
+  confirmProfile.hidden = !reply.needsProfile || !reply.profile;
+  confirmProfile.disabled = recordBusy;
+  if (reply.needsProfile) {
+    recordStatus.textContent = reply.profile ? "Confirm “" + reply.profile.name + "” before verifying this record."
+      : "Choose a reference profile before verifying this record.";
+  } else {
+    recordStatus.textContent = "";
+  }
 
   const eligibility = {
     "page-text": "Eligible page text.",
@@ -143,6 +163,7 @@ async function refreshPage(type = "page-status") {
     "verification-invalid": "Select nonempty text of up to 1,500 characters.",
     "verification-full": "The checklist is full. Remove a result before verifying another value.",
     "verification-error": "Could not verify the selection. Check the active reference profile.",
+    "confirm-profile": "Confirm the reference profile before verifying this record.",
     "quick-copied": "Selection copied.",
     "quick-copy-unavailable": "Could not copy with Quick Actions. Use Chrome’s Copy command on the highlighted content."
   };
@@ -174,8 +195,37 @@ connectButton.addEventListener("click", async () => {
   connectionIndicator.textContent = "Checking";
   pageStatus.textContent = "Connecting to the page…";
   await refreshPage("connect-page");
+  await refreshPage();
   connectButton.disabled = false;
 });
+
+async function updateRecord(type) {
+  if (!recordTarget || recordBusy || recordTarget.tabId !== activeTabId) return;
+  const target = recordTarget;
+  if (type === "new-record" && !window.confirm("Start a new record here? This clears the shared calculator and this tab’s verification, form comparisons, checkpoints and current selection.")) return;
+  recordBusy = newRecord.disabled = confirmProfile.disabled = true;
+  const reply = await send({ type, ...target, confirmed: true });
+  try {
+    if (reply.status === "ok" && type === "new-record" && activeTabId === target.tabId
+      && recordTarget?.documentId === target.documentId) {
+      resetCalculator({ keepOperation: true });
+      referencePanel.clearCapture();
+      fieldMappingPanel.clearPage();
+      verificationPanel.clearPage();
+      formPanel.clearPage();
+      await Promise.all([referencePanel.refresh(), verificationPanel.refresh(), formPanel.refresh()]);
+    }
+  } finally {
+    recordBusy = false;
+    await refreshPage();
+  }
+  if (reply.status !== "ok" && activeTabId === target.tabId) {
+    recordStatus.textContent = "The page or record changed. Check the current page and try again.";
+  }
+}
+
+newRecord.addEventListener("click", () => updateRecord("new-record"));
+confirmProfile.addEventListener("click", () => updateRecord("confirm-record-profile"));
 
 function applyExclusions(exclusions, replaceDraft) {
   const hasDraft = exclusionsInput.value !== savedExclusions;
@@ -291,7 +341,8 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "session") {
-    if (Object.hasOwn(changes, PAGE_PREFIX + activeTabId)) refreshPage();
+    if (Object.hasOwn(changes, PAGE_PREFIX + activeTabId) || Object.hasOwn(changes, RECORD_PREFIX + activeTabId)
+      || Object.hasOwn(changes, REFERENCES_KEY)) refreshPage();
     if (Object.hasOwn(changes, PANEL_SECTION_KEY) && changes[PANEL_SECTION_KEY].newValue === undefined) {
       resetSection();
     }
@@ -324,7 +375,7 @@ for (const button of navigation) {
 const restoreSection = initialChoices.then(reply => {
   if (!sectionChanged && reply.status === "ok") showSection(reply.section);
 });
-const [resetCalculator] = await Promise.all([
+[resetCalculator] = await Promise.all([
   setupCalculator(send, initialChoices, () => ({ windowId, tabId: activeTabId })),
   refreshPage(), refreshExclusions(), refreshQuickActions(), referencePanel.refresh(),
   verificationPanel.refresh(), restoreSection

@@ -4,7 +4,7 @@ Form Helper is a read-only Chrome extension for working with webpages and online
 
 ## Development status
 
-The current build has four sections. The v1.1.0 release was approved after manual Chrome acceptance. Current development and regression results are recorded in [PROGRESS.md](PROGRESS.md#phase-17-acceptance).
+The current build has four sections. The v1.1.0 release was approved after manual Chrome acceptance. Current development and regression results are recorded in [PROGRESS.md](PROGRESS.md#phase-18-acceptance).
 
 - Modern side panel with a compact connection indicator, readable results, and independently scrollable feature content.
 - Light, Dark, and System themes, with the selected theme remembered on the device.
@@ -46,6 +46,20 @@ Click an icon, or press Tab to enter the toolbar and Enter or Space on an action
 3. Check dismissal on Escape, a click elsewhere, clearing the highlight, scrolling, changing tabs, and reloading. Follow **Jump to the fictional order** and check that the hash navigation closes the toolbar and requires a new connection. Reconnect, highlight a value, and start **Select Numbers**. Drag a rectangle and confirm only the selection boundary appears, including immediately after release. Repeat and cancel with Escape, then make a fresh native selection.
 4. Try the sensitive fixtures and add `internal-note` to the privacy exclusions. Confirm those selections cannot open the toolbar. Toggle **Show quick actions for page selections** off and on. Verify the three right-click actions still work when it is off and a second tab requires its own connection. Reopen the panel or restart Chrome to check persistence.
 5. Inspect the toolbar host in DevTools. The shadow tree should contain only action controls, with no copied text, saved values or results. Temporarily add a page-wide `div::before` rule in DevTools and confirm it does not add content to the toolbar. Check the toolbar alongside each panel theme. With the toolbar off or dismissed, tab between fields, follow the fixture link, and submit the order normally.
+
+## Locate Field and New Record
+
+Use **Locate Field** on a confirmed mapping, a change in Form Differences, or a comparable row in the detailed comparison tab. Form Helper scrolls to the matching control and draws a brief outline. The detailed view brings the source tab forward. If the field changed, became ambiguous, or was excluded, refresh the mapping or rerun the comparison.
+
+Click **New Record** on a connected tab and confirm the reset. It clears the shared calculator and this tab’s verification checklist, working mappings, form snapshots, checkpoints, detailed comparisons, and pending captures. Other tabs keep their form and verification records. Profiles, saved mappings, and preferences keep their existing lifetimes. The webpage form stays as it was.
+
+Before verifying the next record, click **Confirm reference profile** at the top of the panel. To use a different profile, first choose it in References. The confirmation requirement survives navigation and reconnection in the same tab. Switching the active profile requires confirmation again for a tab where you started a new record.
+
+### Workflow checks
+
+1. Connect the fictional fixture, confirm a mapping, and run Verify All. Click **Locate Field** and verify that the matching field scrolls into view, the outline disappears, and focus, form values, and submission behavior stay intact. Repeat from the panel comparison and a detailed comparison tab. Hide or replace the field while the outline is visible and check that it clears. Locate the old result again and confirm it reports the field unavailable.
+2. Connect two tabs. In each tab, create a verification result and a form comparison. Add a calculator entry and open a detailed comparison. In the tab you plan to reset, choose a calculator operation and type a number without adding it. Cancel **New Record** once and confirm it the second time. Verify the calculator entries clear across both tabs, the current editor clears, and the chosen operation stays selected. Check that only the first tab’s working data clears, its detail link expires, and the saved profiles, saved mappings, settings, and webpage values are still present.
+3. Before confirming a profile, try verification from the right-click menu, Quick Actions, and Verify All. Confirm the intended profile and repeat. Switch profiles and check that the confirmation prompt returns. Reload and reconnect the reset tab to check that a pending prompt survives navigation. Start a selection from another window and check that resetting the intended tab leaves unrelated work intact.
 
 ## Use the calculator
 

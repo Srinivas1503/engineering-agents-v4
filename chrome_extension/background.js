@@ -1,7 +1,7 @@
 import {
-  CALCULATOR_LIMIT, DETAIL_PREFIX, PANEL_SECTION_KEY, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, getPanelChoices,
+  CALCULATOR_LIMIT, DETAIL_PREFIX, PAGE_PREFIX, PANEL_SECTION_KEY, RECORD_PREFIX, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, getPanelChoices,
   getConnectedDocuments, getQuickActions, getTheme, isComparisonId, isFormId, parseExclusions, prepareLocalStorage,
-  referenceText, removeFormSession, removePage, resetPageResults,
+  getRecord, getReferenceState, referenceText, removeFormSession, removePage, resetPageResults, startRecord,
   saveExclusions, savePanelChoice, saveQuickActions, saveTheme, setCalculatorEntries, setFormSession, setPage, withoutReferenceDraft
 } from "./storage.js";
 import { MAX_NUMBER_TEXT, capturedNumbers, parseNumber } from "./features/calculator.js";
@@ -53,10 +53,10 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     enqueue(() => handleQuickAction(message, sender)).then(respond, () => respond({ status: "error" }));
     return true;
   }
-  if (message?.type === "comparison-read" && sender.id === chrome.runtime.id && sender.frameId === 0
+  if (["comparison-read", "comparison-locate"].includes(message?.type) && sender.id === chrome.runtime.id && sender.frameId === 0
     && Number.isInteger(sender.tab?.id) && isComparisonId(message.id)
     && (sender.url === comparisonUrl || sender.url === comparisonUrl + "#" + message.id)) {
-    enqueue(() => readDetailedComparison(sender.tab.id, message.id)).then(respond, () => respond({ status: "error" }));
+    enqueue(() => readDetailedComparison(sender.tab.id, message.id, message)).then(respond, () => respond({ status: "error" }));
     return true;
   }
   if (sender.id !== chrome.runtime.id || sender.url !== panelUrl || sender.tab) return;
@@ -126,19 +126,32 @@ async function handlePanelMessage(message, sender) {
     }
     case "verification-read":
       return { status: "ok", ...await getVerificationView(await getConnectedPage(message)) };
-    case "verification-update":
-      return { status: await updateVerification(await getConnectedPage(message), message) };
+    case "verification-update": {
+      const page = await getConnectedPage(message);
+      if (page && message.action === "compare" && (await recordStatus(message.tabId)).needsProfile) {
+        return { status: "confirm-profile" };
+      }
+      return { status: await updateVerification(page, message) };
+    }
     case "verification-mapping": {
       const page = await getConnectedPage(message);
-      return handleFieldMapping(page, message, request => sendToPage(message.tabId, page.documentId, request), getExclusions);
+      const record = page && await getRecord(message.tabId);
+      if (record && message.action !== "forms" && message.recordId !== record.id) return { status: "target-changed" };
+      if (page && ["verify-all", "verify-field"].includes(message.action)
+        && (await recordStatus(message.tabId)).needsProfile) return { status: "confirm-profile" };
+      const reply = await handleFieldMapping(page, message, request => sendToPage(message.tabId, page.documentId, request), getExclusions);
+      return record ? { ...reply, recordId: record.id } : reply;
     }
     case "form-difference-read":
     case "form-difference-update": {
       const page = await getConnectedPage(message);
       const sendPage = request => sendToPage(message.tabId, page.documentId, request);
       if (message.type === "form-difference-read") {
-        return { status: "ok", ...await readFormDifferences(page, message.tabId, sendPage) };
+        const record = page && await getRecord(message.tabId);
+        return { status: "ok", ...await readFormDifferences(page, message.tabId, sendPage), ...(record && { recordId: record.id }) };
       }
+      const record = page && await getRecord(message.tabId);
+      if (record && message.recordId !== record.id) return { status: "form-unavailable" };
       if (message.action === "open-detailed") return { status: await openDetailedComparison(page, message, sendPage) };
       return { status: await updateFormDifferences(page, message, sendPage, getExclusions) };
     }
@@ -153,11 +166,46 @@ async function handlePanelMessage(message, sender) {
         return connectPage(tab);
       }
       const page = tab.id === message.tabId ? await readConnectedPage(tab.id) : null;
-      return page ? { status: "connected", result: page.result } : { status: "disconnected" };
+      return page ? { status: "connected", documentId: page.documentId, result: page.result,
+        ...await recordStatus(tab.id) } : { status: "disconnected" };
     }
+    case "new-record":
+    case "confirm-record-profile":
+      return changeRecord(message);
     default:
       return { status: "invalid" };
   }
+}
+
+async function recordStatus(tabId) {
+  const record = await getRecord(tabId);
+  if (!record) return {};
+  const { activeId, profiles } = await getReferenceState();
+  const profile = profiles.find(item => item.id === activeId);
+  return { recordId: record.id, needsProfile: !profile || record.profileId !== profile.id,
+    profile: profile ? { id: profile.id, name: profile.name } : null };
+}
+
+async function changeRecord(message) {
+  const { tabId, documentId, recordId } = message;
+  const page = await getConnectedPage(message);
+  const record = page && await getRecord(tabId);
+  if (!page || page.documentId !== documentId || (record?.id ?? null) !== recordId) return { status: "unavailable" };
+  if (message.type === "confirm-record-profile") {
+    const { activeId } = await getReferenceState();
+    if (!record || !activeId || activeId !== message.profileId) return { status: "confirm-profile" };
+    await chrome.storage.session.set({
+      [RECORD_PREFIX + tabId]: { ...record, profileId: activeId },
+      ...(page.result === "confirm-profile" && { [PAGE_PREFIX + tabId]: { ...page, result: null } })
+    });
+  } else {
+    if (message.confirmed !== true) return { status: "invalid" };
+    const reply = await sendToPage(tabId, documentId, { type: "reset-record" });
+    if (reply?.status !== "connected") return { status: "unavailable" };
+    await startRecord(tabId, page);
+    cancelTabSelection(tabId);
+  }
+  return { status: "ok" };
 }
 
 async function openDetailedComparison(page, message, sendPage) {
@@ -182,7 +230,7 @@ async function openDetailedComparison(page, message, sendPage) {
   return "ok";
 }
 
-async function readDetailedComparison(tabId, id) {
+async function readDetailedComparison(tabId, id, message) {
   const key = DETAIL_PREFIX + tabId;
   const { [key]: binding } = await chrome.storage.session.get(key);
   if (binding?.id !== id || !Number.isInteger(binding.sourceTabId) || typeof binding.documentId !== "string") {
@@ -197,7 +245,17 @@ async function readDetailedComparison(tabId, id) {
     await chrome.storage.session.remove(key);
     return { status: "expired" };
   }
-  return { status: "ok", sourceTabId, formLabel: detail.formLabel, comparison: comparisonView(detail.state, true) };
+  const comparison = comparisonView(detail.state, true);
+  if (message.type === "comparison-locate") {
+    if (!comparison.rows.some(row => row.id === message.fieldId)) return { status: "field-unavailable" };
+    const reply = await sendToPage(sourceTabId, documentId, { type: "go-to-form-field",
+      formId: detail.state.formId, fieldId: message.fieldId, exclusions: await getExclusions() });
+    if (reply?.status !== "ok") return { status: "field-unavailable" };
+    const source = await chrome.tabs.update(sourceTabId, { active: true });
+    if (Number.isInteger(source?.windowId)) await chrome.windows.update(source.windowId, { focused: true });
+    return { status: "ok" };
+  }
+  return { status: "ok", sourceTabId, formLabel: detail.formLabel, comparison };
 }
 
 function finishSelection(request, result) {
@@ -533,6 +591,7 @@ async function handleQuickAction({ id, action }, sender) {
   const tabId = sender.tab.id;
   const page = await getPage(tabId);
   if (page?.documentId !== sender.documentId || !await getQuickActions()) return { status: "unavailable" };
+  if (action === VERIFY_MENU && await requireRecordProfile(page, tabId)) return { status: "confirm-profile" };
   const exclusions = await getExclusions().catch(() => null);
   const reply = await sendToPage(tabId, page.documentId, {
     type: "read-quick-action", id, action, pageUrl: sender.url, exclusions,
@@ -557,14 +616,21 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   enqueue(async () => {
     const page = await getPage(tabId);
     if (!page) return;
+    const blocked = action === VERIFY_MENU && await requireRecordProfile(page, tabId);
     // An invalid source or unreadable rules still consume the pending gesture.
-    const exclusions = pageUrl ? await getExclusions().catch(() => null) : null;
+    const exclusions = !blocked && pageUrl ? await getExclusions().catch(() => null) : null;
     const reply = await sendToPage(tabId, page.documentId, {
       type: "read-selection", pageUrl, exclusions, maxLength: selectionLimit(action), includeHints: action === VERIFY_MENU
     });
-    await applyCapturedSelection(page, tabId, action, reply, info);
+    if (!blocked) await applyCapturedSelection(page, tabId, action, reply, info);
   }).catch(() => {});
 });
+
+async function requireRecordProfile(page, tabId) {
+  if (!(await recordStatus(tabId)).needsProfile) return false;
+  if (page.result !== "confirm-profile") await setPage(tabId, { ...page, result: "confirm-profile" });
+  return true;
+}
 
 async function applyCapturedSelection(page, tabId, action, reply, menuInfo) {
   const reference = action === REFERENCE_MENU;
@@ -626,11 +692,17 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   }
 });
 
-function forgetPage(tabId) {
+function forgetPage(tabId, replacementTabId) {
   cancelTabSelection(tabId);
   enqueue(async () => {
+    if (Number.isInteger(replacementTabId)) {
+      const record = await getRecord(tabId);
+      if (record && !await getRecord(replacementTabId)) {
+        await chrome.storage.session.set({ [RECORD_PREFIX + replacementTabId]: record });
+      }
+    }
     await removePage(tabId);
-    await chrome.storage.session.remove(DETAIL_PREFIX + tabId);
+    await chrome.storage.session.remove([DETAIL_PREFIX + tabId, RECORD_PREFIX + tabId]);
   }).catch(() => {});
 }
 
@@ -642,5 +714,5 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
 chrome.windows.onFocusChanged.addListener(windowId => {
   if (selection && selection.windowId !== windowId) finishSelection(selection, { status: "cancelled" });
 });
-chrome.tabs.onRemoved.addListener(forgetPage);
-chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => forgetPage(removedTabId));
+chrome.tabs.onRemoved.addListener(tabId => forgetPage(tabId));
+chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => forgetPage(removedTabId, addedTabId));

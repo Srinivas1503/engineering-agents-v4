@@ -8,6 +8,7 @@ export const DEFAULT_CALCULATOR_OPERATION = "sum";
 export const PAGE_PREFIX = "page:";
 export const FORM_PREFIX = "form:";
 export const DETAIL_PREFIX = "comparison-view:";
+export const RECORD_PREFIX = "record:";
 export const CHECKPOINT_LIMIT = 10;
 export const CALCULATOR_KEY = "calculatorEntries";
 export const CALCULATOR_LIMIT = 100;
@@ -27,7 +28,7 @@ const validResults = new Set([
   "page-text", "field", "excluded", "unknown", "calculator-added", "calculator-invalid",
   "calculator-range", "calculator-full", "calculator-error", "reference-staged", "reference-invalid",
   "verification-added", "verification-invalid", "verification-full", "verification-error",
-  "quick-copied", "quick-copy-unavailable"
+  "quick-copied", "quick-copy-unavailable", "confirm-profile"
 ]);
 const verificationReasons = {
   exact: "matched", normalized: "matched", different: "mismatched",
@@ -163,7 +164,13 @@ export async function getReferenceState() {
 export async function saveReferenceState({ profiles, activeId }, capture, invalidation, canSave) {
   const updates = { [REFERENCES_KEY]: { profiles, activeId } };
   if (invalidation) {
-    for (const [key, stored] of pageEntries(await chrome.storage.session.get(null))) {
+    const all = await chrome.storage.session.get(null);
+    if (all[REFERENCES_KEY]?.activeId !== activeId) {
+      for (const [key, record] of Object.entries(all)) {
+        if (key.startsWith(RECORD_PREFIX) && record?.profileId) updates[key] = { ...record, profileId: null };
+      }
+    }
+    for (const [key, stored] of pageEntries(all)) {
       const page = normalizePage(stored);
       if (!page) continue;
       const mapping = page.fieldMapping;
@@ -434,6 +441,26 @@ export async function getConnectedDocuments() {
   return pageEntries(await chrome.storage.session.get(null)).map(([key, page]) => ({
     tabId: Number(key.slice(PAGE_PREFIX.length)), documentId: page.documentId
   }));
+}
+
+export async function getRecord(tabId) {
+  const key = RECORD_PREFIX + tabId;
+  return (await chrome.storage.session.get(key))[key] ?? null;
+}
+
+export async function startRecord(tabId, page) {
+  const all = await chrome.storage.session.get(null);
+  const updates = {
+    [RECORD_PREFIX + tabId]: { id: crypto.randomUUID(), profileId: null },
+    [CALCULATOR_KEY]: [],
+    [PAGE_PREFIX + tabId]: { documentId: page.documentId, result: null,
+      ...(page.verification && { verification: { ...page.verification, entries: [] } }) },
+    [FORM_PREFIX + tabId]: null
+  };
+  for (const [key, binding] of Object.entries(all)) {
+    if (key.startsWith(DETAIL_PREFIX) && binding?.sourceTabId === tabId) updates[key] = null;
+  }
+  await chrome.storage.session.set(updates);
 }
 
 export async function resetPageResults() {

@@ -125,6 +125,7 @@ export function verificationExplanation(item) {
 }
 const errors = {
   unavailable: "The page changed or is disconnected. Connect to the current page.",
+  "confirm-profile": "Confirm the reference profile at the top of Form Helper before verifying.",
   "missing-item": "That checklist item is no longer available.",
   "cannot-compare": "That field or selection is no longer available. Check the active profile."
 };

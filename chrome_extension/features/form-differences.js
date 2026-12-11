@@ -125,7 +125,8 @@ export async function updateFormDifferences(page, message, sendPage, getExclusio
     if (state.checkpoints.some(item => item.name.toLowerCase() === name.toLowerCase())) return "duplicate-name";
   }
   if (action === "compare" && checkpointId !== null && !checkpoint) return "missing-checkpoint";
-  if (action === "navigate" && !comparisonView(state)?.changes.some(item => item.id === fieldId)) return "field-unavailable";
+  if (action === "navigate" && (state.comparison?.id !== message.comparisonId
+    || !comparisonView(state)?.changes.some(item => item.id === fieldId))) return "field-unavailable";
 
   const exclusions = await getExclusions();
   const reply = await sendPage({
@@ -253,8 +254,8 @@ export function setupFormDifferences(send, context) {
       addValue(values, "Current", change.after);
       const navigate = document.createElement("button");
       navigate.type = "button";
-      navigate.textContent = "Go to field";
-      navigate.addEventListener("click", () => update("navigate", { fieldId: change.id }));
+      navigate.textContent = "Locate Field";
+      navigate.addEventListener("click", () => update("navigate", { fieldId: change.id, comparisonId: current.id }));
       item.append(label, values, navigate);
       results.append(item);
     }
@@ -296,7 +297,8 @@ export function setupFormDifferences(send, context) {
     if (busy || !view?.documentId || !selected) return false;
     const documentId = view.documentId;
     busy = controls.disabled = true;
-    const reply = await send({ type: "form-difference-update", ...context(), documentId, formId: selected, action, ...details });
+    const reply = await send({ type: "form-difference-update", ...context(), documentId, formId: selected,
+      recordId: view.recordId, action, ...details });
     busy = controls.disabled = false;
     if (view?.documentId !== documentId) return false;
     status.textContent = reply.status === "ok" ? "" : (messages[reply.status] ?? "Could not update the form session.");

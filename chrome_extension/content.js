@@ -16,6 +16,7 @@
   let stopSelection;
   let quickActions;
   let nextQuickActionId = 0;
+  let clearFieldHighlight;
 
   function isMasked(element, style = element && getComputedStyle(element)) {
     if (!element) return false;
@@ -488,12 +489,15 @@
     return field.value;
   }
 
-  function mappingEligible(source, exclusions) {
-    return source.id && source.controls.every(control => !isExcludedField(control, exclusions)
-      && control.isConnected && control.getClientRects().length
+  function visibleField(control) {
+    return control.isConnected && control.getClientRects().length
       && !control.closest("[hidden], [data-form-helper-ui]")
       && getComputedStyle(control).visibility === "visible"
-      && control.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) !== false);
+      && control.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) !== false;
+  }
+
+  function mappingEligible(source, exclusions) {
+    return source.id && source.controls.every(control => !isExcludedField(control, exclusions) && visibleField(control));
   }
 
   function radioLabel(source) {
@@ -574,13 +578,20 @@
     const excluded = source => source.controls.some(control => isExcludedField(control, exclusions));
     const detect = message.type === "detect-fields";
     if (message.type === "go-to-form-field") {
-      const source = fields.find(item => item.id === message.fieldId);
+      if (stopSelection) return { status: "field-unavailable" };
+      const mapped = message.mapped === true ? fields.filter(item => mappingEligible(item, exclusions))
+        .map(item => ({ item, metadata: mappingMetadata(item) })) : null;
+      const match = mapped?.find(({ metadata }) => metadata.id === message.fieldId);
+      if (message.fromSaved && (!match?.metadata.locator
+        || mapped.filter(({ metadata }) => metadata.locator === match.metadata.locator).length !== 1)) {
+        return { status: "field-unavailable" };
+      }
+      const source = mapped ? match?.item : fields.find(item => item.id === message.fieldId);
       if (!source?.id || excluded(source)) return { status: "field-unavailable" };
-      const field = source.controls.find(control => control.isConnected && control.getClientRects().length
-        && !["hidden", "collapse"].includes(getComputedStyle(control).visibility));
+      const field = source.controls.find(visibleField);
       if (!field) return { status: "field-unavailable" };
-      field.scrollIntoView({ block: "center" });
-      return { status: "ok" };
+      field.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+      return { status: highlightField(field, form) ? "ok" : "field-unavailable" };
     }
     const snapshot = { fields: [], skipped: 0 };
     let size = 0;
@@ -615,6 +626,52 @@
     const context = detect ? templateContext(form) : null;
     const uniqueContext = context && forms.filter(item => templateContext(item) === context).length === 1;
     return { status: "ok", snapshot, ...(detect && { templateContext: uniqueContext ? context : null }) };
+  }
+
+  function highlightField(field, form) {
+    clearFieldHighlight?.();
+    const parent = field.parentElement;
+    const marker = document.createElement("div");
+    marker.setAttribute("data-form-helper-ui", "");
+    marker.setAttribute("aria-hidden", "true");
+    marker.inert = true;
+    for (const [key, value] of Object.entries({
+      all: "initial", position: "fixed", "pointer-events": "none", "z-index": "2147483647",
+      "box-sizing": "border-box", border: "2px solid #4f46e5", "box-shadow": "0 0 0 1px white"
+    })) marker.style.setProperty(key, value, "important");
+    const listeners = new AbortController();
+    const options = { capture: true, signal: listeners.signal };
+    const observer = new MutationObserver(position);
+    const timer = setTimeout(remove, 2500);
+    function remove() {
+      clearTimeout(timer);
+      observer.disconnect();
+      listeners.abort();
+      marker.remove();
+      clearFieldHighlight = undefined;
+    }
+    function position() {
+      if (!visibleField(field) || field.form !== form || field.parentElement !== parent
+        || connectedUrl !== location.href || !marker.isConnected) return remove();
+      const { left, top, width, height } = field.getBoundingClientRect();
+      if (!width || !height) return remove();
+      for (const [key, value] of Object.entries({ left, top, width, height })) {
+        marker.style.setProperty(key, value + "px", "important");
+      }
+    }
+    document.documentElement.append(marker);
+    clearFieldHighlight = remove;
+    for (let element = field; element; element = element.parentElement) {
+      observer.observe(element, { childList: element !== field, attributes: true,
+        attributeFilter: ["hidden", "style", "class", "form"] });
+    }
+    window.addEventListener("scroll", position, options);
+    window.addEventListener("resize", position, options);
+    window.addEventListener("popstate", position, options);
+    window.addEventListener("hashchange", position, options);
+    window.navigation?.addEventListener("currententrychange", position, options);
+    position();
+    return !listeners.signal.aborted;
   }
 
   function intersect(a, b) {
@@ -984,6 +1041,7 @@
       }
       context = null;
       quickActions?.dismiss();
+      clearFieldHighlight?.();
       const options = {
         includeFieldHint: message.includeFieldHint === true,
         preserveTextSpacing: message.preserveTextSpacing === true,
@@ -1001,6 +1059,7 @@
 
   function disconnect(event) {
     stopSelection?.(event);
+    clearFieldHighlight?.();
     connectedUrl = undefined;
     configureQuickActions(null);
     context = null;
@@ -1029,6 +1088,16 @@
       case "disconnect":
         disconnect();
         respond({ status: "disconnected" });
+        break;
+      case "reset-record":
+        if (connectedUrl !== location.href) disconnect();
+        if (connectedUrl) {
+          stopSelection?.();
+          quickActions?.dismiss();
+          clearFieldHighlight?.();
+          context = null;
+        }
+        respond({ status: connectedUrl ? "connected" : "disconnected" });
         break;
       case "page-status":
         if (connectedUrl !== location.href) disconnect();

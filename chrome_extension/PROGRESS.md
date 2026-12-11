@@ -222,7 +222,7 @@ Planning completed on 2026-12-11. Reviewed AGENTS.md, REQUIREMENTS.md, ENHANCEME
 | 15 · Verification Mapping and Bulk Verification | Implemented | Form detection, suggested and manual mappings, saved mapping reuse, bulk and individual checks, and the reference-aware overview. Native Chrome checks remain pending. |
 | 16 · Detailed Form Differences Page | Implemented | Baseline and checkpoint rendering, changed/all filters, themes and temporary source-scoped access and expiry. |
 | 17 · Quick Actions Toolbar | Implemented, native Chrome checks pending | Connected-page activation, four actions, privacy toggle, source revalidation and teardown. |
-| 18 · Locate Field and New Record | Planned | Read-only navigation and highlighting, reset isolation, shared calculator clearing, retained saves and next-record profile confirmation. |
+| 18 · Locate Field and New Record | Implemented, native Chrome checks pending | Read-only field highlighting, tab-scoped reset, shared calculator clearing, and next-record profile confirmation. |
 | 19 · Integration and Regression Testing | Planned | Fictional fixture coverage, automated and native Chrome results, storage and permissions audit, and the v1.2.0 release acceptance record. |
 
 ### Findings at the planning checkpoint
@@ -388,3 +388,23 @@ Placement uses the visible portion of the selection and the space on either side
 - **Passed 130 mocked Quick Actions assertions** across the worker (46), content script (75) and side panel (9). The added checks covered failed connection writes, disabled reconnects, pointer pairing and cancellation, drag endpoints, stale focus, viewport bounds, sensitive labels and masked ancestors, rectangle teardown, detached buttons, and same-document navigation.
 - **Passed 417 existing regression assertions.** The worker, content, mapping panel, and detailed comparison suites passed. Parsed all 10 JavaScript files, the fixture script, and the Manifest V3 manifest. The extension permissions are unchanged.
 - **Native Chrome checks pending.** Use the [Quick Actions checks](README.md#quick-actions-checks) for native pointer and keyboard selection preservation, zoom and viewport edges, page styling, clipboard paste, navigation and teardown, and ordinary links and form submission. Native webpage selection remains limited to a single text node, and supported fields must expose selection offsets.
+
+### Phase 18 acceptance
+
+Implemented on 2026-12-11. **Locate Field** reuses the form navigation request from mapped verification and both comparison views. The source document rechecks the field identifier, form, visibility and exclusions before scrolling. A pointer-transparent outline follows the field briefly and is removed automatically. Detailed comparisons use the existing viewer binding and bring the source tab forward on success.
+
+**New Record** confirms the invoking tab and document before atomically clearing the shared calculator and this tab’s checklist, mappings, snapshots, checkpoints, comparison bindings and draft. It cancels that tab’s pending selections. Profiles, saves, verification preferences and other tabs’ working records retain their existing lifetimes. A browser-session record marker requires explicit confirmation of the active profile before individual, native-menu, Quick Actions or bulk verification. Navigation and worker restart retain the gate; changing profiles invalidates confirmation.
+
+- **Passed 67 new mocked assertions.** The worker covered locate authorization, source activation, reset and stale-request isolation, detail expiry, profile confirmation and retention. Content tests covered scroll and positioning, timer cleanup, selection teardown and exclusions without reading values. Panel tests covered reset cancellation and confirmation and the detailed locate request.
+- **Passed 547 existing regression assertions** across the Quick Actions, worker, content, mapping-panel and detailed-page suites. Parsed all 10 JavaScript files, the fixture script and manifest. Chrome permissions are unchanged.
+- **Native Chrome checks pending.** Follow the [workflow checks](README.md#workflow-checks) for field highlighting without focus or value changes, source-tab activation, comparisons after field replacement, clipboard and right-click verification gating, and two-tab reset and form submission.
+
+### Phase 18 follow-up review
+
+Reviewed on 2026-12-11. Locate Field now removes its outline and listeners when the target is hidden, reparented, or removed. The temporary observer is limited to the target and its ancestors and disconnects with the outline. If the field disappears during scrolling, the locator reports it unavailable. The outline cannot receive focus or pointer input.
+
+New Record now clears the invoking panel’s unsubmitted calculator input while preserving the chosen operation. A document must acknowledge the reset before its stored data is cleared. Profile confirmation and its status update are saved together. Chrome tab replacement carries forward the verification gate while leaving old document data behind. Form Differences reset still affects only the comparison session.
+
+- **Passed 27 new mocked assertions** covering disappearing fields and outline cleanup, calculator editor reset, a missing reset acknowledgment, Form Differences reset, and verification gating across tab replacement.
+- **Passed 614 existing mocked regression assertions**, including all 67 Phase 18 acceptance checks. Parsed all 10 JavaScript files, the fixture script, and the Manifest V3 manifest. Extension permissions are unchanged.
+- **Native Chrome checks pending.** Use the [workflow checks](README.md#workflow-checks) for live outline placement and cleanup, focus and submission behavior, detailed-view source activation, and profile confirmation and reset across two tabs and a reload.
