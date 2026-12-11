@@ -6,6 +6,7 @@ import {
 import { MAX_NUMBER_TEXT, capturedNumbers, parseNumber } from "./features/calculator.js";
 import { getReferenceCaptureTarget, getReferenceView, updateReferences } from "./features/references.js";
 import { addVerification, getVerificationView, updateVerification } from "./features/verification.js";
+import { handleFieldMapping } from "./features/field-mapping.js";
 import { readFormDifferences, updateFormDifferences } from "./features/form-differences.js";
 
 const CALCULATOR_MENU = "add-to-calculator";
@@ -103,6 +104,10 @@ async function handlePanelMessage(message, sender) {
       return { status: "ok", ...await getVerificationView(await getConnectedPage(message)) };
     case "verification-update":
       return { status: await updateVerification(await getConnectedPage(message), message) };
+    case "verification-mapping": {
+      const page = await getConnectedPage(message);
+      return handleFieldMapping(page, message, request => sendToPage(message.tabId, page.documentId, request), getExclusions);
+    }
     case "form-difference-read":
     case "form-difference-update": {
       const page = await getConnectedPage(message);

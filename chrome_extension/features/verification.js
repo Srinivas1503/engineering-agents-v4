@@ -6,7 +6,7 @@ import {
 const pendingReasons = new Set(["ambiguous", "choose-field", "no-fields"]);
 const defaultChecklist = { entries: [], ignoreCase: false, normalizeWhitespace: false };
 
-function fieldKey(name) {
+export function fieldKey(name) {
   return name.replace(/([A-Z])([A-Z][a-z])/g, "$1 $2").replace(/([a-z\d])([A-Z])/g, "$1 $2")
     .replace(/[_\s-]+/g, " ").trim().toLowerCase();
 }

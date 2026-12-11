@@ -6,11 +6,12 @@
   const editableSelector = "[contenteditable], [role='textbox']";
   const ignoredLabelSelector = "input, textarea, select, button, script, style, " + editableSelector;
   const inputTypes = new Set(["text", "search", "email", "tel", "url", "number", "checkbox", "radio"]);
-  const sensitiveWords = /\b(password|passwd|passcode|pwd|otp|totp|pin|cvc|cvv|ccv|csc|cid|one time (code|password)|(?:verification|authentication|security|2fa|mfa) code|credit card|debit card|payment card|(?:card|cc) (number|num|no|holder|name|exp|expiry|expiration|code|pin|verification value)|cardholder|cardnumber|ccnumber|ccnum|ccno|pan)\d*\b/i;
+  const sensitiveWords = /\b(password|passwd|passcode|pwd|otp|totp|cvc|cvv|ccv|csc|cid|one time (code|password)|(?:verification|authentication|security|2fa|mfa) code|credit card|debit card|payment card|(?:card|cc) (number|num|no|holder|name|exp|expiry|expiration|code|pin|verification value)|(?:security|payment|login|bank|atm|account|access|device) pin|cardholder|cardnumber|ccnumber|ccnum|ccno|pan)\d*\b/i;
   const noCustomExclusions = new Set();
   let connectedUrl;
   let context;
   const elementIds = new WeakMap();
+  const mappingIds = new WeakMap();
   let nextElementId = 0;
   let stopSelection;
 
@@ -59,10 +60,16 @@
 
     const metadata = ["id", "name", "placeholder", "title"].map(attribute => field.getAttribute(attribute) || "");
     metadata.push(...fieldLabels(field));
-    return metadata.some(text => sensitiveWords.test(text
+    const normalized = metadata.map(text => text
       .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
       .replace(/([a-z\d])([A-Z])/g, "$1 $2")
-      .replace(/[^\p{L}\p{N}]+/gu, " ")));
+      .replace(/[^\p{L}\p{N}]+/gu, " "));
+    const postal = autocomplete.includes("postal-code")
+      || normalized.some(text => /\b(?:postal code|zip code|postcode|pin zip code)\b/i.test(text));
+    const pin = normalized.some(text => /\bpin\d*\b/i.test(text));
+    const credentialContext = /\b(?:security|payment|login|bank|atm|account|access|device|card|credential|verification|authentication)\b/i;
+    return normalized.some(text => sensitiveWords.test(text))
+      || (pin && (!postal || normalized.some(text => credentialContext.test(text))));
   }
 
   function fieldIdentifiers(field) {
@@ -147,11 +154,11 @@
     return { result, text, hints: distinct.length <= 10 && distinct.every(hint => hint.length <= 100) ? distinct : [] };
   }
 
-  function elementId(element, signature = "") {
-    const existing = elementIds.get(element);
+  function elementId(element, signature = "", ids = elementIds) {
+    const existing = ids.get(element);
     if (existing?.signature === signature) return existing.id;
     const id = String(++nextElementId);
-    elementIds.set(element, { signature, id });
+    ids.set(element, { signature, id });
     return id;
   }
 
@@ -233,6 +240,7 @@
     const exclusions = new Set(message.exclusions);
     const fields = fieldSources(form);
     const excluded = source => source.controls.some(control => isExcludedField(control, exclusions));
+    const detect = message.type === "detect-fields";
     if (message.type === "go-to-form-field") {
       const source = fields.find(item => item.id === message.fieldId);
       if (!source?.id || excluded(source)) return { status: "field-unavailable" };
@@ -246,6 +254,10 @@
     let size = 0;
     for (const source of fields) {
       if (excluded(source)) continue;
+      if (detect && !source.controls.every(control => control.isConnected && control.getClientRects().length
+        && !control.closest("[hidden], [data-form-helper-ui]")
+        && getComputedStyle(control).visibility === "visible"
+        && control.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) !== false)) continue;
       if (!source.id || snapshot.fields.length >= 100) {
         snapshot.skipped++;
         continue;
@@ -258,10 +270,22 @@
       }
       const [field] = source.controls;
       const legend = source.kind === "radio" && field.closest("fieldset")?.querySelector("legend");
-      const label = (legend && labelText(legend).trim().slice(0, 120))
-        || (source.kind === "radio" && field.name?.slice(0, 120))
-        || fieldLabel(field, `Field ${snapshot.fields.length + 1}`);
+      const groupLabel = (legend && labelText(legend).trim().slice(0, 120))
+        || (source.kind === "radio" && field.name?.slice(0, 120));
+      const label = groupLabel || fieldLabel(field, `Field ${snapshot.fields.length + 1}`);
       const record = { id: source.id, kind: source.kind, label, value };
+      if (detect) {
+        const name = (field.getAttribute("name") || "").slice(0, 100);
+        const htmlId = field.id.slice(0, 100);
+        const autocomplete = (field.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/)
+          .filter(token => token && token.length <= 100).slice(0, 8);
+        const labels = source.kind === "radio" ? [groupLabel || ""] : fieldLabels(field);
+        const hints = [...new Set([...labels, name, htmlId]
+          .map(hint => hint.trim()).filter(Boolean))];
+        const mapping = { name, htmlId, autocomplete,
+          hints: hints.length <= 10 && hints.every(hint => hint.length <= 120) ? hints : null };
+        record.mapping = { ...mapping, id: elementId(field, JSON.stringify([source.id, mapping]), mappingIds) };
+      }
       const length = JSON.stringify(record).length;
       if (size + length > 80000) {
         snapshot.skipped++;
@@ -672,6 +696,7 @@
         break;
       case "list-forms":
       case "read-form":
+      case "detect-fields":
       case "go-to-form-field":
         respond(handleFormMessage(message));
         break;

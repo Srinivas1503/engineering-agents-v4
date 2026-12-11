@@ -49,11 +49,15 @@ function comparisonView(state) {
   return { sourceId, ...compareForms(baseline, current) };
 }
 
-export async function readFormDifferences(page, tabId, sendPage) {
-  if (!page) return { documentId: null, forms: [], session: null };
+export async function listForms(sendPage) {
   const reply = await sendPage({ type: "list-forms" });
-  if (reply?.status !== "ok" || !Array.isArray(reply.forms)) return { documentId: null, forms: [], session: null };
-  const forms = reply.forms.filter(form => isFormId(form?.id) && typeof form.label === "string" && form.label.length <= 120);
+  if (reply?.status !== "ok" || !Array.isArray(reply.forms)) return null;
+  return reply.forms.filter(form => isFormId(form?.id) && typeof form.label === "string" && form.label.length <= 120);
+}
+
+export async function readFormDifferences(page, tabId, sendPage) {
+  const forms = page && await listForms(sendPage);
+  if (!forms) return { documentId: null, forms: [], session: null };
   let state = await getFormSession(tabId, page.documentId);
   if (state && !forms.some(form => form.id === state.formId)) {
     await removeFormSession(tabId);
@@ -134,7 +138,7 @@ const messages = {
   "empty-form": "No eligible field values could be captured."
 };
 
-function displayValue(value) {
+export function displayValue(value) {
   if (typeof value === "boolean") return value ? "Checked" : "Unchecked";
   if (Array.isArray(value)) return value.length ? value.map(({ label, value: code }) =>
     label && label !== code ? `${label} (${code || "empty value"})` : (code || "(empty value)")).join("\n") : "(none)";

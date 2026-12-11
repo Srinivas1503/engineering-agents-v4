@@ -320,7 +320,7 @@ fieldset {
 #verification-options legend { font-weight: 600; }
 #verification-options label { display: block; font-weight: normal; }
 
-#reference-fields, #verification-list, #form-results {
+#reference-fields, #verification-list, #mapping-fields, #form-results {
   display: grid;
   gap: 8px;
   margin-block: 10px;
@@ -328,7 +328,7 @@ fieldset {
   list-style: none;
 }
 
-#reference-capture, #reference-fields li, #verification-list li, #form-results li {
+#reference-capture, #reference-fields li, #verification-list li, #mapping-fields li, #form-results li {
   padding: 9px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -337,13 +337,16 @@ fieldset {
 
 #reference-fields strong, #reference-fields span { display: block; }
 #reference-fields span, #reference-capture-text, #reference-preview-value, #reference-preview-current,
-#verification-list dd, .form-comparison-values {
+#verification-list dd, .mapping-value, .form-comparison-values {
   white-space: pre-wrap;
 }
 
 #reference-fields button, #verification-list button { margin-block-start: 5px; margin-inline-end: 6px; }
 #reference-preview { min-inline-size: 0; margin: 8px 0; padding: 8px; border-radius: 7px; }
 #verification-list select { display: block; inline-size: 100%; margin-block-start: 5px; }
+#mapping-controls { min-inline-size: 0; padding: 8px; border: 1px solid var(--border); border-radius: 7px; }
+#mapping-form, #mapping-fields select { display: block; inline-size: 100%; margin-block: 4px; }
+#mapping-fields li button { margin-inline-end: 6px; }
 .verification-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; }
 
 #verification-list dl {
@@ -376,7 +379,7 @@ fieldset {
   font-size: .875rem;
 }
 
-:is(#calculator-list, #reference-fields, #verification-list, #form-results):empty { margin-block: 0; }
+:is(#calculator-list, #reference-fields, #verification-list, #mapping-fields, #form-results):empty { margin-block: 0; }
 
 @media (max-width: 340px) {
   body { font-size: .9375rem; }

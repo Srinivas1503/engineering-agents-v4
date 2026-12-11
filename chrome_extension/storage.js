@@ -143,8 +143,22 @@ export async function saveReferenceState({ profiles, activeId }, capture, invali
   if (invalidation) {
     for (const [key, stored] of pageEntries(await chrome.storage.session.get(null))) {
       const page = normalizePage(stored);
-      if (!page?.verification?.entries.length) continue;
-      const entries = page.verification.entries.map(item => {
+      if (!page) continue;
+      const mapping = page.fieldMapping;
+      if (mapping && !invalidation.fieldId) {
+        delete page.fieldMapping;
+        updates[key] = page;
+      } else if (mapping && mapping.profileId === invalidation.profileId) {
+        const field = profiles.find(profile => profile.id === mapping.profileId)?.fields
+          .find(item => item.id === invalidation.fieldId);
+        const decisions = mapping.decisions.filter(item => item.referenceId !== invalidation.fieldId
+          || (field?.name === item.referenceName && field.value.trim()));
+        if (decisions.length !== mapping.decisions.length) {
+          page.fieldMapping = { ...mapping, decisions };
+          updates[key] = page;
+        }
+      }
+      const entries = page.verification?.entries.map(item => {
         if (item.reason === "profile-changed" || item.reason === "field-changed" || item.reason === "exclusions-changed") return item;
         if (invalidation.fieldId && (item.profileId !== invalidation.profileId || item.fieldId !== invalidation.fieldId)) return item;
         return {
@@ -152,7 +166,7 @@ export async function saveReferenceState({ profiles, activeId }, capture, invali
           position: null
         };
       });
-      if (entries.some((item, index) => item !== page.verification.entries[index])) {
+      if (entries?.some((item, index) => item !== page.verification.entries[index])) {
         updates[key] = { ...page, verification: { ...page.verification, entries } };
       }
     }
@@ -232,6 +246,18 @@ function normalizePage(page) {
     && referenceDraft.text?.trim()) normalized.referenceDraft = { id: referenceDraft.id, text: referenceDraft.text };
   const verification = normalizeVerification(page.verification);
   if (verification) normalized.verification = verification;
+  const fieldMapping = page.fieldMapping;
+  if (isFormId(fieldMapping?.formId) && isId(fieldMapping.profileId)
+    && Array.isArray(fieldMapping.decisions) && fieldMapping.decisions.length <= 100
+    && fieldMapping.decisions.every(item => isFormId(item?.fieldId) && (item.referenceId === null
+      || (isId(item.referenceId) && referenceName(item.referenceName) === item.referenceName
+        && typeof item.referenceName === "string")))
+    && new Set(fieldMapping.decisions.map(item => item.fieldId)).size === fieldMapping.decisions.length) {
+    normalized.fieldMapping = {
+      formId: fieldMapping.formId, profileId: fieldMapping.profileId,
+      decisions: fieldMapping.decisions.map(({ fieldId, referenceId, referenceName }) => ({ fieldId, referenceId, referenceName }))
+    };
+  }
   return normalized;
 }
 
@@ -332,12 +358,14 @@ export async function resetPageResults() {
     const page = normalizePage(stored);
     if (!page) continue;
     const next = withoutReferenceDraft(page);
+    delete next.fieldMapping;
     const entries = page.verification?.entries.map(item => {
       return ["ambiguous", "choose-field", "no-fields"].includes(item.reason)
         ? { ...item, reason: "exclusions-changed" } : item;
     });
     if (entries) next.verification = { ...page.verification, entries };
-    if (page.result !== null || page.referenceDraft || entries?.some((item, index) => item !== page.verification.entries[index])) {
+    if (page.result !== null || page.referenceDraft || page.fieldMapping
+      || entries?.some((item, index) => item !== page.verification.entries[index])) {
       updates[key] = next;
     }
   }

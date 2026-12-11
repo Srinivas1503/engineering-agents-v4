@@ -160,6 +160,17 @@
       </div>
       <div id="verification" hidden>
         <p id="verification-profile"></p>
+        <fieldset id="mapping-controls">
+          <legend>Form field mappings</legend>
+          <label for="mapping-form">Form</label>
+          <select id="mapping-form" disabled><option value="">Choose a form</option></select>
+          <div class="reference-actions">
+            <button id="mapping-find" type="button">Find forms</button>
+            <button id="mapping-refresh" type="button" disabled>Refresh fields</button>
+          </div>
+          <p id="mapping-status" role="status"></p>
+          <ul id="mapping-fields" aria-label="Detected form fields"></ul>
+        </fieldset>
         <fieldset id="verification-options">
           <legend>Options for new comparisons</legend>
           <label><input id="verification-case" type="checkbox" disabled> Ignore case</label>

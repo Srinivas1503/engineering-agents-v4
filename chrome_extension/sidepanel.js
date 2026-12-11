@@ -4,6 +4,7 @@ import {
 import { calculatorErrors, setupCalculator } from "./features/calculator.js";
 import { setupReferences } from "./features/references.js";
 import { setupVerification } from "./features/verification.js";
+import { setupFieldMapping } from "./features/field-mapping.js";
 import { setupFormDifferences } from "./features/form-differences.js";
 
 const themeSelect = document.querySelector("#theme");
@@ -115,6 +116,7 @@ async function send(message) {
 
 const referencePanel = setupReferences(send, () => ({ windowId, tabId: activeTabId }));
 const verificationPanel = setupVerification(send, () => ({ windowId, tabId: activeTabId }));
+const fieldMappingPanel = setupFieldMapping(send, () => ({ windowId, tabId: activeTabId }));
 const formPanel = setupFormDifferences(send, () => ({ windowId, tabId: activeTabId }));
 
 async function refreshPage(type = "page-status") {
@@ -217,6 +219,7 @@ clearButton.addEventListener("click", async () => {
     resetCalculator();
     referencePanel.reset();
     verificationPanel.clearPage();
+    fieldMappingPanel.clearPage();
     formPanel.clearPage();
     settingsStatus.textContent = "Stored data cleared.";
     await Promise.all([refreshPage(), referencePanel.refresh(), verificationPanel.refresh(), formPanel.refresh()]);
@@ -231,6 +234,7 @@ chrome.tabs.onActivated.addListener(info => {
   activeTabId = info.tabId;
   referencePanel.clearCapture();
   verificationPanel.clearPage();
+  fieldMappingPanel.clearPage();
   formPanel.clearPage();
   refreshPage();
   referencePanel.refresh();
@@ -242,6 +246,7 @@ chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
   activeTabId = addedTabId;
   referencePanel.clearCapture();
   verificationPanel.clearPage();
+  fieldMappingPanel.clearPage();
   formPanel.clearPage();
   refreshPage();
   referencePanel.refresh();
@@ -254,6 +259,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     referencePanel.clearCapture();
     referencePanel.refresh();
     verificationPanel.clearPage();
+    fieldMappingPanel.clearPage();
     verificationPanel.refresh();
     formPanel.clearPage();
     formPanel.refresh();
