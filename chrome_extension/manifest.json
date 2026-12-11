@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Form Helper",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "minimum_chrome_version": "116",
   "description": "Read-only assistance for webpages and forms.",
   "permissions": ["sidePanel", "storage", "activeTab", "scripting", "contextMenus"],

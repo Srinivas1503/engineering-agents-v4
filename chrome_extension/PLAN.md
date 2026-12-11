@@ -123,6 +123,8 @@ Implementation is recorded in [PROGRESS.md](PROGRESS.md#phase-9-acceptance). The
 
 ### Phase 10 — Integration and Regression Testing
 
+The integration review and available automated checks are complete. Native Chrome acceptance and enhanced release sign-off remain pending. See [PROGRESS.md](PROGRESS.md#phase-10-integration-review) and the [manual acceptance checklist](README.md#final-manual-acceptance-checklist).
+
 - Reuse `test-page.html` and the [original Chrome acceptance checklist](README.md#final-manual-acceptance-checklist). Run the five module checks and all three context actions with fictional data. Verify sensitive and custom exclusions, read-only behavior and equivalent native form submission with the extension enabled and disabled.
 - Test theme retention and live OS theme changes, keyboard navigation and focus, layouts at narrow and wide panel widths, the pinned header and navigation, and collapsed privacy settings. Exercise close and reopen with and without the close API, two windows, two tabs, reload and same-URL form replacement, worker suspension, full Chrome restart and data clearing. Start with profiles and exclusions stored by the stable version and verify explicit saves and temporary edits retain their original lifetimes.
 - Audit the manifest and extension resources for unchanged permissions, no external requests and no new dependencies. Update `README.md` with usage, compatibility and test steps, and record results in `PLAN.md` and `PROGRESS.md`. Record automated checks and native Chrome results separately, including the Chrome version and any remaining gaps. Mark the enhanced release complete only after required acceptance checks pass.

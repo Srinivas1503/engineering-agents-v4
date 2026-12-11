@@ -1,5 +1,16 @@
 # Form Helper progress
 
+## Version 1.1.0 release
+
+The release approver reported that the required manual Chrome acceptance tests passed and approved the enhancement release on 2026-12-11. This entry records the current status. Earlier entries retain the status at the time of each review.
+
+- Added a modern side panel interface with independently scrollable content and compact, keyboard-accessible feature navigation.
+- Added Light, Dark, and System themes with a saved preference, and Privacy settings that start collapsed.
+- Added native panel closing where Chrome supports the API, with Chrome’s native close control as the fallback and reopening through the toolbar.
+- Preserved the last feature and calculator operation for the browser session. Calculator entries, working profiles, verification results, snapshots, checkpoints, and Scroll Map coverage retain their existing lifetimes and applicable tab or document boundaries.
+
+Final version check passed. The manifest change is limited to the version field, and all 628 automated assertions passed again with mocked Chrome APIs and fictional DOM data.
+
 ## Completed
 
 | Work | Status | Result |
@@ -137,7 +148,7 @@ Planning review completed on 2026-12-11. Reviewed the six project documents and 
 | --- | --- | --- |
 | Phase 8 · Visual Redesign and Themes | Implemented, 2026-12-11. Native Chrome checks pending. | Light, dark and system themes, saved preference, keyboard navigation, narrow and wide panel layouts, scrollable content and existing privacy controls. |
 | Phase 9 · Side Panel Behaviour and State Preservation | Implemented, 2026-12-11. Native Chrome checks pending. | Native close and toolbar reopen, compatibility fallback, restoration of session data and UI choices, and cleanup across close, reopen and tab or document changes. |
-| Phase 10 · Integration and Regression Testing | Pending | Full original feature regression, stored-profile compatibility, privacy and native form submission, manifest and network audit, and README updates. Record automated and native Chrome results separately. |
+| Phase 10 · Integration and Regression Testing | Complete, 2026-12-11. Manual acceptance passed per release approver. | Full original feature regression, stored-profile compatibility, privacy and native form submission, manifest and network audit, and README updates. Record automated and native Chrome results separately. |
 
 The original native Chrome acceptance checklist remains pending. For Phase 9, check the native close API and its fallback on the Chrome versions tested, and verify Scroll Map coverage both when geometry is stable and when closing the panel changes the page layout. Release sign-off remains pending.
 
@@ -171,3 +182,29 @@ The original native Chrome acceptance checklist remains pending. For Phase 9, ch
 - Fixed **Clear stored data** in the invoking panel so it resets the visible feature and calculator operation even if a previous preference write failed and left no storage key.
 - Passed 312 assertions in a dependency-free harness with mocked Chrome APIs and DOM. Rechecked toolbar and close configuration, the missing API fallback, window targeting and failure handling, restore and clear behavior, tab switching and navigation, and existing feature workflows. Added checks for a replacement worker using the same session storage, a temporarily unreachable document and successful retry, confirmed disconnection, and clearing after unsuccessful preference writes.
 - Native Chrome tests were not run. [Phase 9 manual checks](README.md#phase-9-close-and-reopen-checks) still cover native panel space release and toolbar reopening, closing in one of two windows, Chrome versions with and without programmatic close, live Scroll Map behavior, and actual worker and browser restarts. To verify suspension, let the worker become idle or stop it in Chrome’s extension tooling before reopening the connected panel.
+
+### Phase 10 integration review
+
+Reviewed all five modules and the panel enhancements against REQUIREMENTS.md and ENHANCEMENTS.md. The review and available tests did not identify a regression requiring an application code change. No new permissions, dependencies or storage formats were introduced.
+
+| Area | Actual evidence |
+| --- | --- |
+| Page Calculator | Exercised all seven operations and mocked clipboard. Routed an eligible selection through the real content script and worker and verified the captured operand. |
+| Reference Profile Manager | Reused a pre-existing stored profile, created a temporary profile, captured and assigned an eligible value with leading zeros, saved explicitly, and verified that a later working edit left the saved copy intact. |
+| Smart Verification Checklist | Exercised matching, normalization, leading zeros, literal rendering and status labels. Verified an actual content-script selection and checked that editing the reference invalidated its result. |
+| Form Difference Checker and Checkpoints | Captured a baseline and checkpoint, compared values, navigated to a changed control, and invalidated a replaced form at the same URL. The content script and worker ran against a fictional DOM. |
+| Scroll Map | Exercised progress, keyboard navigation, same-layout coverage across port reconnection, layout-change resets, and listener and observer cleanup. |
+| Panel and lifecycle | Checked theme defaults, persistence and media changes in mocks, navigation and privacy controls, native close API call shape and fallback, choice restoration, tab and document isolation, simulated worker replacement and browser restart, and explicit clearing. Reviewed markup, responsive rules, focus styles and representative contrast pairs statically. |
+| Privacy, security and resources | Exercised all three capture paths for fictional sensitive and excluded controls and verified that excluded values stayed unread during capture and snapshots. Audited the existing permission list, trusted local storage, local imports and resources, absence of external request paths and dynamic HTML execution, and the absence of submission hooks and field-value writes in the content script. |
+
+**Tests run.** Passed 599 assertions in a dependency-free JavaScript harness using the extension code, mocked Chrome and DOM APIs, and fictional data. This was one combined run of the available regression checks and new integration and static checks. The local fixture’s script was parsed, and the form submission path was reviewed in source.
+
+**Native Chrome acceptance remains pending.** Actual panel rendering and keyboard behavior, native selection and clipboard, the settings disclosure, OS theme changes, native panel space release and toolbar reopening, real worker and browser restarts, and equivalent form submission with the extension enabled and disabled still need testing. Follow the [final manual acceptance checklist](README.md#final-manual-acceptance-checklist). The enhanced release remains unsigned.
+
+### Final release-readiness review
+
+Release sign-off is blocked on native Chrome acceptance. The original five modules and the theme, navigation, privacy disclosure and panel state enhancements are implemented. README records the scope of main-document capture and scrolling, Chrome page and file access restrictions, unavailable selection APIs on some controls, best-effort credential detection and the native close fallback. The available review did not identify a critical functionality, privacy, security or isolation regression requiring application code changes.
+
+Reran the integrated suite and expanded coverage for mixed standard form controls. **628 assertions passed** using the actual extension code with mocked Chrome APIs and fictional DOM data. The additional integration checks exercised number, textarea, checkbox, radio and dropdown values through the content script and worker, including compare against checkpoint, deletion and reset. The suite also checked all five modules, all three capture actions and excluded-field value reads, theme and panel state, storage lifetimes and isolation, worker replacement, map cleanup, and static markup and source constraints. The manifest and dependency footprint are unchanged.
+
+Native Chrome was not tested in this review. The [final manual acceptance checklist](README.md#final-manual-acceptance-checklist) covers unpacked installation, real capture and clipboard handling, actual layout and keyboard use, OS theme changes, native close and toolbar reopening across windows and versions, worker and browser lifecycles, existing saved data, exclusions, and equivalent fixture submission with the extension enabled and disabled. Record the browser version, environment and result before release sign-off.
