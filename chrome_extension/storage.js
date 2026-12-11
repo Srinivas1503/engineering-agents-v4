@@ -203,7 +203,9 @@ export async function getCalculatorEntries() {
   const entries = (await chrome.storage.session.get(CALCULATOR_KEY))[CALCULATOR_KEY];
   if (entries === undefined) return [];
   if (!Array.isArray(entries) || entries.length > CALCULATOR_LIMIT
-    || !entries.every(entry => typeof entry?.id === "string" && entry.id && Number.isFinite(entry.value))
+    || !entries.every(entry => typeof entry?.id === "string" && entry.id && Number.isFinite(entry.value)
+      && (entry.included === undefined || typeof entry.included === "boolean")
+      && (entry.currency === undefined || (typeof entry.currency === "string" && /^(?:\p{Sc}|[A-Z]{3})$/u.test(entry.currency))))
     || new Set(entries.map(entry => entry.id)).size !== entries.length) {
     throw new Error("Invalid calculator entries");
   }

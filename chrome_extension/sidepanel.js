@@ -294,7 +294,8 @@ const restoreSection = initialChoices.then(reply => {
   if (!sectionChanged && reply.status === "ok") showSection(reply.section);
 });
 const [resetCalculator] = await Promise.all([
-  setupCalculator(send, initialChoices), refreshPage(), refreshExclusions(), referencePanel.refresh(),
+  setupCalculator(send, initialChoices, () => ({ windowId, tabId: activeTabId })),
+  refreshPage(), refreshExclusions(), referencePanel.refresh(),
   verificationPanel.refresh(), restoreSection
 ]);
 connectButton.disabled = false;
