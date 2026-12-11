@@ -131,6 +131,34 @@ The required manual Chrome acceptance checks passed for 1.1.0, as reported by th
 3. With the panel closed, open the extension service worker console and run `await chrome.storage.session.set({ panelSection: "scroll-map", calculatorOperation: "average" })` to simulate a legacy choice. Open the panel and expect Calculator with Average selected. In the console, run `await chrome.storage.session.get("panelSection")` and confirm the stored value is `calculator`. Choose Form Differences, then close and reopen to verify the new choice restores.
 4. Run the four feature checks above, including all three context menus, **Go to field**, sensitive and custom exclusions, and local form submission. Check native close and toolbar reopen.
 
+### Phase 12 shared selection checks
+
+Phase 12 has no capture button. To exercise the engine against fictional data, follow [Run the local test](#run-the-local-test), then inspect the Form Helper side panel in Chrome DevTools. Run this in the **side panel’s** console:
+
+```js
+{
+  const { id: windowId } = await chrome.windows.getCurrent();
+  const [{ id: tabId }] = await chrome.tabs.query({ active: true, windowId });
+  const selectionPort = chrome.runtime.connect({ name: "form-helper-selection" });
+  globalThis.phase12Result = undefined;
+  selectionPort.onMessage.addListener(result => {
+    globalThis.phase12Result = result;
+    selectionPort.disconnect();
+  });
+  selectionPort.postMessage({ type: "start", tabId, windowId });
+}
+```
+
+Rerun the snippet for each trial. Keep the fixture visible while starting the selection.
+
+1. Move over a heading to check the crosshair and outline, then click it. Inspect `phase12Result` for the fictional text. Click the fixture’s **Jump to the fictional order** link and submit button in separate captures and check that neither activates. After capture, use both normally.
+2. Drag around the two **25.00** amounts. Check the boundary while dragging and confirm the result contains two amounts in page order. The hidden **99.99** should be absent. Drag across only part of a fictional text line to check how clipping affects the result.
+3. Change **Quantity**, start a new selection, and click the input. Check that the result contains the new live value and that capture leaves the input unchanged. Try the delivery dropdown, the fictional sensitive controls, and **Internal note** with `internal_note` saved in the exclusions.
+4. Scroll before clicking and check that capture uses the new viewport. Try a nearly horizontal or vertical drag. Scrolling or resizing during a press should cancel the gesture and remove its outline. Press **Escape** during a separate drag, then release the pointer and check that your next normal click works. Try starting a second selection while one is active. Switch tabs, close the side panel, and reload the fixture in separate trials and check cleanup each time. Reconnect after reloading.
+5. Repeat the existing context-menu and Form Differences checks. Submit the fictional order outside selection mode and confirm its usual local GET behavior.
+
+The engine captures bounded results from the visible main document. Text is returned in DOM order as text-node fragments. Selection uses rendered rectangles, so unusual clipping, overlapping layers and browser-native controls can affect the result. Iframes and custom editable controls are outside this phase’s scope. Sensitive field detection remains best-effort. Use fictional data when inspecting returned values.
+
 ## Permissions and privacy
 
 | Permission | Purpose |

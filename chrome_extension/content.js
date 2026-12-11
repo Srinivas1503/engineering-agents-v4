@@ -12,10 +12,11 @@
   let context;
   const elementIds = new WeakMap();
   let nextElementId = 0;
+  let stopSelection;
 
-  function isMasked(element) {
+  function isMasked(element, style = element && getComputedStyle(element)) {
     if (!element) return false;
-    const masking = getComputedStyle(element).getPropertyValue("-webkit-text-security");
+    const masking = style.getPropertyValue("-webkit-text-security");
     return Boolean(masking && masking !== "none");
   }
 
@@ -272,7 +273,362 @@
     return { status: "ok", snapshot };
   }
 
-  function disconnect() {
+  function intersect(a, b) {
+    const box = {
+      left: Math.max(a.left, b.left), top: Math.max(a.top, b.top),
+      right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom)
+    };
+    return box.right > box.left && box.bottom > box.top ? box : null;
+  }
+
+  function selectionCandidates(root, region, exclusions) {
+    const candidates = [];
+    let limited = false;
+    let full = false;
+    let visited = 0;
+    let glyphBudget = 4000;
+    let size = 0;
+    const clips = new WeakMap();
+    const excludedFields = new WeakMap();
+    const viewport = { left: 0, top: 0,
+      right: document.documentElement.clientWidth, bottom: document.documentElement.clientHeight };
+    const ignored = `script, style, template, noscript, iframe, object, embed, svg, [hidden], [data-form-helper-ui], ${editableSelector}`;
+    const range = document.createRange();
+
+    function excluded(field) {
+      if (!excludedFields.has(field)) excludedFields.set(field, isExcludedField(field, exclusions));
+      return excludedFields.get(field);
+    }
+
+    function clipFor(element) {
+      if (!element) return viewport;
+      if (clips.has(element)) return clips.get(element);
+      let clip = null;
+      const container = element.parentElement;
+      const closedDetails = container?.localName === "details" && !container.open
+        && element !== container.querySelector(":scope > summary");
+      if (!element.matches(ignored) && !element.shadowRoot
+        && !closedDetails && !(element.localName === "label" && element.control && excluded(element.control))) {
+        const parent = clipFor(container);
+        if (parent) {
+          const style = getComputedStyle(element);
+          if (style.display !== "none" && style.visibility === "visible" && Number(style.opacity) !== 0
+            && style.contentVisibility !== "hidden" && !isMasked(element, style)) {
+            clip = parent;
+            const clipsX = style.overflowX !== "visible";
+            const clipsY = style.overflowY !== "visible";
+            if ((clipsX || clipsY) && element !== document.documentElement && element !== document.body) {
+              const rect = element.getBoundingClientRect();
+              const left = rect.left + element.clientLeft;
+              const top = rect.top + element.clientTop;
+              clip = intersect(parent, {
+                left: clipsX ? left : parent.left, right: clipsX ? left + element.clientWidth : parent.right,
+                top: clipsY ? top : parent.top, bottom: clipsY ? top + element.clientHeight : parent.bottom
+              });
+            }
+          }
+        }
+      }
+      clips.set(element, clip);
+      return clip;
+    }
+
+    function add(candidate) {
+      const length = JSON.stringify(candidate).length;
+      if (candidates.length >= 60 || size + length > 40000) {
+        limited = true;
+        full = true;
+        return;
+      }
+      size += length;
+      candidates.push(candidate);
+    }
+
+    function collectField(field, clip) {
+      if (![...field.getClientRects()].some(rect => intersect(rect, clip)) || excluded(field)) return;
+      if (field.type === "radio" && !elementIds.has(field)) elementId(field);
+      let value = readFormValue({ controls: [field], kind: field.type });
+      if (value === null) return;
+      if (Array.isArray(value)) value = value.map(option => option.value);
+      if ([value].flat().some(item => typeof item === "string" && item.length > 1500)) {
+        limited = true;
+        return;
+      }
+      add({ kind: "field", fieldType: field.type, value });
+    }
+
+    function collectText(node, clip) {
+      const parent = node.parentElement;
+      if (parent.localName === "details" && !parent.open) return;
+      if (node.length > 1500) {
+        if ([...parent.getClientRects()].some(rect => intersect(rect, clip))) limited = true;
+        return;
+      }
+      if (!node.data.trim()) return;
+      range.selectNodeContents(node);
+      const rects = [...range.getClientRects()].filter(rect => rect.width && rect.height);
+      if (!rects.some(rect => intersect(rect, clip))) return;
+      if (rects.every(rect => rect.left >= clip.left && rect.top >= clip.top
+        && rect.right <= clip.right && rect.bottom <= clip.bottom)) {
+        add({ kind: "text", text: node.data.trim() });
+        return;
+      }
+      let offset = 0;
+      let text = "";
+      for (const character of node.data) {
+        if (glyphBudget-- <= 0) {
+          limited = true;
+          return;
+        }
+        range.setStart(node, offset);
+        offset += character.length;
+        range.setEnd(node, offset);
+        const visible = [...range.getClientRects()].some(rect => intersect(rect, clip));
+        text += visible ? character : " ";
+      }
+      if (text.trim()) add({ kind: "text", text: text.trim() });
+    }
+
+    const area = region ? intersect(viewport, region) : viewport;
+    function selectedClip(element) {
+      const clip = clipFor(element);
+      return area && clip && intersect(area, clip);
+    }
+
+    if (!root || !area) return { candidates, limited };
+    if (root.matches(fieldSelector)) {
+      const clip = selectedClip(root);
+      if (clip) collectField(root, clip);
+      return { candidates, limited };
+    }
+    if (!selectedClip(root)) return { candidates, limited };
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (full || ++visited > 5000) return NodeFilter.FILTER_ACCEPT;
+        if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+        const clip = selectedClip(node);
+        if (!clip) return NodeFilter.FILTER_REJECT;
+        if (node.matches(fieldSelector)) {
+          collectField(node, clip);
+          // Native controls supply their current value, including selects and textareas with child text.
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_SKIP;
+      }
+    });
+    while (walker.nextNode()) {
+      if (full) break;
+      if (visited > 5000) {
+        limited = true;
+        break;
+      }
+      const clip = selectedClip(walker.currentNode.parentElement);
+      if (clip) collectText(walker.currentNode, clip);
+    }
+    return { candidates, limited };
+  }
+
+  function blockSelectionEvent(event) {
+    if (!event.isTrusted) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
+  function startSelection(exclusions, reply) {
+    const host = document.createElement("div");
+    host.setAttribute("data-form-helper-ui", "");
+    host.setAttribute("aria-hidden", "true");
+    for (const [key, value] of Object.entries({
+      all: "initial", position: "fixed", inset: "0", cursor: "crosshair",
+      "z-index": "2147483647", "pointer-events": "auto", "touch-action": "none", "user-select": "none"
+    })) host.style.setProperty(key, value, "important");
+    const boundary = document.createElement("div");
+    boundary.style.cssText = "display:none;position:absolute;box-sizing:border-box;pointer-events:none;"
+      + "border:2px solid #4f46e5;background:#6366f133;box-shadow:0 0 0 1px white";
+    host.attachShadow({ mode: "closed" }).append(boundary);
+    document.documentElement.append(host);
+
+    const listeners = new AbortController();
+    const options = { capture: true, signal: listeners.signal };
+    const expires = setTimeout(cancel, 45000);
+    let start;
+    let dragging = false;
+    let complete;
+    let releaseTimer;
+    let hoverFrame;
+
+    function finish(result) {
+      if (listeners.signal.aborted) return;
+      listeners.abort();
+      clearTimeout(expires);
+      clearTimeout(releaseTimer);
+      cancelAnimationFrame(hoverFrame);
+      host.remove();
+      stopSelection = undefined;
+      context = null;
+      reply(result);
+    }
+
+    function cancel(event) {
+      if (listeners.signal.aborted) return;
+      if (start && event?.type !== "pointercancel" && event?.type !== "pagehide") {
+        blockCancelledRelease(start.id, start.released);
+      }
+      finish({ status: "cancelled" });
+    }
+
+    function targetAt(x, y) {
+      const target = document.elementsFromPoint(x, y).find(element => element !== host);
+      if (!target || target === document.body || target === document.documentElement
+        || target.closest("[data-form-helper-ui]")) return null;
+      return target.closest(fieldSelector) || target.closest("label")?.control || target;
+    }
+
+    function rectangle(x, y) {
+      const left = Math.min(x, start.x);
+      const top = Math.min(y, start.y);
+      return { left, top, right: Math.max(left + 1, x, start.x), bottom: Math.max(top + 1, y, start.y) };
+    }
+
+    function show(box) {
+      boundary.style.display = box ? "block" : "none";
+      if (!box) return;
+      boundary.style.left = `${box.left}px`;
+      boundary.style.top = `${box.top}px`;
+      boundary.style.width = `${box.right - box.left}px`;
+      boundary.style.height = `${box.bottom - box.top}px`;
+    }
+
+    window.addEventListener("pointerdown", event => {
+      if (!event.isTrusted) return;
+      blockSelectionEvent(event);
+      if (!start && event.isPrimary && event.button === 0) {
+        const { pointerId: id, clientX: x, clientY: y } = event;
+        start = { id, x, y, target: targetAt(x, y), scrollX: window.scrollX, scrollY: window.scrollY };
+      }
+    }, options);
+    window.addEventListener("pointermove", event => {
+      if (!event.isTrusted || !event.isPrimary || complete) return;
+      if (start && start.id !== event.pointerId) return;
+      const { clientX: x, clientY: y } = event;
+      if (start && Math.hypot(x - start.x, y - start.y) >= 5) dragging = true;
+      cancelAnimationFrame(hoverFrame);
+      hoverFrame = requestAnimationFrame(() => {
+        show(dragging ? rectangle(x, y) : targetAt(x, y)?.getBoundingClientRect());
+      });
+    }, options);
+    window.addEventListener("pointerup", event => {
+      if (!event.isTrusted) return;
+      blockSelectionEvent(event);
+      if (!start || start.id !== event.pointerId || complete) return;
+      start.released = true;
+      if (!host.isConnected || connectedUrl !== location.href || document.hidden
+        || start.scrollX !== window.scrollX || start.scrollY !== window.scrollY) {
+        cancel();
+        return;
+      }
+      const { clientX: x, clientY: y } = event;
+      const isDrag = dragging || Math.hypot(x - start.x, y - start.y) >= 5;
+      cancelAnimationFrame(hoverFrame);
+      try {
+        const target = !isDrag && start.target?.isConnected && start.target === targetAt(x, y) ? start.target : null;
+        const result = selectionCandidates(isDrag ? document.body : target,
+          isDrag ? rectangle(x, y) : null, exclusions);
+        complete = { status: result.candidates.length ? "captured" : "empty", ...result };
+      } catch {
+        complete = { status: "unavailable" };
+      }
+      // Keep the shield through the native click that follows pointerup.
+      releaseTimer = setTimeout(() => finish(complete), 0);
+    }, options);
+    window.addEventListener("click", event => {
+      if (!event.isTrusted || event.detail === 0) return;
+      blockSelectionEvent(event);
+      if (complete) finish(complete);
+    }, options);
+    for (const type of ["mousedown", "mouseup", "auxclick", "contextmenu", "selectstart", "dragstart"]) {
+      window.addEventListener(type, blockSelectionEvent, options);
+    }
+    window.addEventListener("keydown", event => {
+      if (!event.isTrusted || event.key !== "Escape") return;
+      blockSelectionEvent(event);
+      cancel();
+    }, options);
+    for (const type of ["scroll", "resize"]) {
+      window.addEventListener(type, event => {
+        if (start) cancel(event);
+        else {
+          cancelAnimationFrame(hoverFrame);
+          show(null);
+        }
+      }, options);
+    }
+    for (const type of ["blur", "pagehide", "popstate", "hashchange"]) {
+      window.addEventListener(type, cancel, options);
+    }
+    window.addEventListener("pointercancel", event => {
+      if (event.isTrusted && start?.id === event.pointerId) cancel(event);
+    }, options);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) cancel();
+    }, options);
+    return cancel;
+  }
+
+  function blockCancelledRelease(pointerId, released) {
+    const guard = new AbortController();
+    const options = { capture: true, signal: guard.signal };
+    let timer = setTimeout(cleanup, released ? 0 : 45000);
+    function cleanup() {
+      clearTimeout(timer);
+      guard.abort();
+    }
+    for (const type of ["pointerdown", "pointercancel", "pagehide"]) {
+      window.addEventListener(type, event => {
+        if (event.isTrusted) cleanup();
+      }, options);
+    }
+    window.addEventListener("pointerup", event => {
+      if (!event.isTrusted || event.pointerId !== pointerId) return;
+      blockSelectionEvent(event);
+      released = true;
+      clearTimeout(timer);
+      timer = setTimeout(cleanup, 0);
+    }, options);
+    window.addEventListener("mouseup", event => {
+      if (released) blockSelectionEvent(event);
+    }, options);
+    window.addEventListener("click", event => {
+      if (!event.isTrusted || !released || event.detail === 0
+        || (event.pointerId !== undefined && event.pointerId !== pointerId)) return;
+      blockSelectionEvent(event);
+      cleanup();
+    }, options);
+  }
+
+  chrome.runtime.onConnect.addListener(port => {
+    if (port.name !== "form-helper-selection" || port.sender?.id !== chrome.runtime.id || port.sender.tab) return;
+    let cancel;
+    function start(message) {
+      port.onMessage.removeListener(start);
+      if (!connectedUrl || connectedUrl !== location.href || document.hidden || stopSelection
+        || !Array.isArray(message?.exclusions) || message.exclusions.length > 100
+        || message.exclusions.some(item => typeof item !== "string" || item.length > 100)) {
+        port.postMessage({ status: "unavailable" });
+        return;
+      }
+      context = null;
+      cancel = startSelection(new Set(message.exclusions), result => {
+        try { port.postMessage(result); } catch { /* The requester closed the port. */ }
+      });
+      stopSelection = cancel;
+    }
+    port.onMessage.addListener(start);
+    port.onDisconnect.addListener(() => cancel?.());
+  });
+
+  function disconnect(event) {
+    stopSelection?.(event);
     connectedUrl = undefined;
     context = null;
     document.removeEventListener("contextmenu", rememberContext, true);
