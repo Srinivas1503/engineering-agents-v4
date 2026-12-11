@@ -1,4 +1,5 @@
 export const EXCLUSIONS_KEY = "fieldExclusions";
+export const THEME_KEY = "panelTheme";
 export const PAGE_PREFIX = "page:";
 export const FORM_PREFIX = "form:";
 export const CHECKPOINT_LIMIT = 10;
@@ -36,6 +37,23 @@ export function prepareLocalStorage() {
     });
   }
   return localAccess;
+}
+
+function isTheme(value) {
+  return value === "system" || value === "light" || value === "dark";
+}
+
+export async function getTheme() {
+  await prepareLocalStorage();
+  const { [THEME_KEY]: theme } = await chrome.storage.local.get(THEME_KEY);
+  return isTheme(theme) ? theme : "system";
+}
+
+export async function saveTheme(theme) {
+  if (!isTheme(theme)) return false;
+  await prepareLocalStorage();
+  await chrome.storage.local.set({ [THEME_KEY]: theme });
+  return true;
 }
 
 export function referenceName(value) {

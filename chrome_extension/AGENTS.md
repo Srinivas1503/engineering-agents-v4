@@ -52,3 +52,21 @@
 - Report implemented changes, tests performed, known limitations and manual testing instructions.
 - Stop after completing the requested phase.
 - Do not automatically begin the next phase.
+
+## Enhancement Development
+
+- The original Form Helper extension is a stable, completed implementation.
+- Read ENHANCEMENTS.md before implementing any enhancement.
+- Preserve all original requirements in REQUIREMENTS.md.
+- Implement only the requested enhancement phase.
+- Reuse existing working code wherever possible.
+- Prefer small, targeted changes over large rewrites.
+- Avoid unrelated refactoring.
+- Maintain compatibility with existing stored data.
+- Do not introduce additional product features.
+- Do not introduce new dependencies or unnecessary permissions.
+- Preserve original privacy, security and session isolation requirements.
+- Update PLAN.md and PROGRESS.md without removing previous development history.
+- Perform regression checks after every enhancement.
+- All existing project directory restrictions remain applicable.
+- All Git operations will be performed manually by the user.

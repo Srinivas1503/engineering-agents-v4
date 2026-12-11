@@ -1,7 +1,7 @@
 import {
-  CALCULATOR_LIMIT, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage,
-  parseExclusions, prepareLocalStorage, referenceText, removeFormSession, removePage, resetPageResults, saveExclusions,
-  setCalculatorEntries, setPage, withoutReferenceDraft
+  CALCULATOR_LIMIT, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, getTheme,
+  parseExclusions, prepareLocalStorage, referenceText, removeFormSession, removePage, resetPageResults,
+  saveExclusions, saveTheme, setCalculatorEntries, setPage, withoutReferenceDraft
 } from "./storage.js";
 import { MAX_NUMBER_TEXT, parseNumber } from "./features/calculator.js";
 import { getReferenceView, updateReferences } from "./features/references.js";
@@ -49,6 +49,10 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
 
 async function handlePanelMessage(message) {
   switch (message.type) {
+    case "read-theme":
+      return { status: "ok", theme: await getTheme() };
+    case "save-theme":
+      return { status: await saveTheme(message.theme) ? "ok" : "invalid" };
     case "read-exclusions":
       return { status: "ok", exclusions: await getExclusions() };
     case "save-exclusions": {

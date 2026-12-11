@@ -128,3 +128,30 @@ All seven implementation and review phases are complete within the project scope
 - Field exclusions use exact, case-sensitive IDs and names, plus best-effort detection from field types, labels and metadata. Chrome may suppress the selection menu for some control types.
 - Form comparison targets an explicitly selected standard HTML form in the main document. A rebuilt form or field receives a new identity. Scope changes without DOM or URL changes can be indistinguishable from ordinary edits.
 - Scroll Map tracks the main document. It uses sampled viewport coverage and resets it when the schematic or document height changes. Nested scrollers and fixed or sticky elements are outside the map.
+
+## Enhancement progress
+
+Planning review completed on 2026-12-11. Reviewed the six project documents and the stable extension and fixture. [PLAN.md](PLAN.md#enhancement-phases) records the proposed file changes, storage lifetimes, Chrome limitations and regression checks.
+
+| Work | Status | Acceptance to record |
+| --- | --- | --- |
+| Phase 8 · Visual Redesign and Themes | Implemented, 2026-12-11. Native Chrome checks pending. | Light, dark and system themes, saved preference, keyboard navigation, narrow and wide panel layouts, scrollable content and existing privacy controls. |
+| Phase 9 · Side Panel Behaviour and State Preservation | Planned | Native close and toolbar reopen, compatibility fallback, restoration of session data and UI choices, and cleanup across close, reopen and tab or document changes. |
+| Phase 10 · Integration and Regression Testing | Pending Phases 8 and 9 | Full original feature regression, stored-profile compatibility, privacy and native form submission, manifest and network audit, and README updates. Record automated and native Chrome results separately. |
+
+The original native Chrome acceptance checklist remains pending. For Phase 9, check the native close API and its fallback on the Chrome versions tested, and verify Scroll Map coverage both when geometry is stable and when closing the panel changes the page layout. Release sign-off remains pending.
+
+### Phase 8 acceptance
+
+- Implemented the indigo and slate panel, persistent Light, Dark and System themes, a compact connection indicator, five icon buttons with labels and tooltips, a scrollable content region, and privacy settings that start collapsed. Used the existing worker and trusted local storage for the theme preference and kept existing storage record formats.
+- Passed 226 assertions in a dependency-free JavaScript harness. Mocked checks covered theme defaults and validation, live system mode, rapid changes, cross-panel updates, reopening, a failed write, privacy clearing, and compatibility with pre-existing fictional reference and exclusion records. Regression checks exercised worker menu registration, connection, all five navigation buttons, all calculator operations and mocked clipboard access, verification rendering, form snapshots and checkpoints, and Scroll Map keyboard navigation and port cleanup.
+- Static checks covered control bindings and labels, hidden panel behavior, the scroll layout rules, representative text and control contrast pairs, the unchanged permission list, local resource references, and the existing local form submission path.
+- Native Chrome testing was unavailable within project scope. Actual narrow-width rendering, keyboard focus and tooltips, native clipboard and context menus, OS theme switching, persistence after a real Chrome restart, and native form submission remain pending. See [Phase 8 panel and theme checks](README.md#phase-8-panel-and-theme-checks).
+
+### Phase 8 follow-up review
+
+- Reviewed Phase 8 against REQUIREMENTS.md and section 3 of ENHANCEMENTS.md. Moved the initial saved-theme read ahead of the page and feature requests. Preserved a scrollable content area at short heights, made the navigation reflow at narrow widths without shrinking its labels, and gave the verification field picker the full available width. Removed duplicate hover selectors and fixed spacing for empty status messages and lists.
+- Added a shared diagonal pattern to the Scroll Map and its Viewed legend swatch so coverage is distinguishable without relying on color alone. Kept the original navigation, geometry and session handling.
+- Ran 254 automated assertions in a dependency-free JavaScript harness. The static checks covered labels, control bindings, scroll and reflow rules, contrast pairs including the map marks and hatch, and the existing permissions and local resource references. Compared the panel markup with the stable version and confirmed that all 33 original controls with IDs are still present.
+- Mocked regressions covered theme startup order, rapid edits, system mode, fresh panel and storage contexts, failed saves, cross-panel updates, privacy drafts and clearing, and stored profile compatibility. The checks also exercised the five feature sections, calculator operations and clipboard calls, verification rendering, form snapshots and checkpoints, and Scroll Map progress, keyboard navigation and port cleanup.
+- Native Chrome checks remain pending. In addition to the [Phase 8 manual checks](README.md#phase-8-panel-and-theme-checks), test a narrow and short or zoomed panel, tab through its controls and privacy disclosure, and inspect the Scroll Map’s coverage and matching legend in both themes. Actual layout, native keyboard focus and tooltips, OS theme integration and browser restart persistence were not verified in Chrome.

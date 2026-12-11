@@ -150,8 +150,18 @@ export function setupVerification(send, context) {
 
   function renderItem(item, profile, selectedField) {
     const row = document.createElement("li");
-    const heading = document.createElement("strong");
-    heading.textContent = item.fieldName ? `${item.fieldName} · ${statusLabels[item.status]}` : statusLabels[item.status];
+    const heading = document.createElement("div");
+    heading.className = "verification-heading";
+    if (item.fieldName) {
+      const name = document.createElement("strong");
+      name.textContent = item.fieldName;
+      heading.append(name);
+    }
+    const indicator = document.createElement("span");
+    indicator.className = "verification-indicator";
+    indicator.dataset.status = item.status;
+    indicator.textContent = statusLabels[item.status];
+    heading.append(indicator);
     const values = document.createElement("dl");
     for (const [label, value] of [["Expected", item.expected], ["Actual", item.actual]]) {
       const term = document.createElement("dt");
