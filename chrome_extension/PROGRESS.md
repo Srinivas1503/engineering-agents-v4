@@ -128,3 +128,15 @@ All seven implementation and review phases are complete within the project scope
 - Field exclusions use exact, case-sensitive IDs and names, plus best-effort detection from field types, labels and metadata. Chrome may suppress the selection menu for some control types.
 - Form comparison targets an explicitly selected standard HTML form in the main document. A rebuilt form or field receives a new identity. Scope changes without DOM or URL changes can be indistinguishable from ordinary edits.
 - Scroll Map tracks the main document. It uses sampled viewport coverage and resets it when the schematic or document height changes. Nested scrollers and fixed or sticky elements are outside the map.
+
+## Enhancement progress
+
+Planning review completed on 2026-12-11. Reviewed the six project documents and the stable extension and fixture. [PLAN.md](PLAN.md#enhancement-phases) records the proposed file changes, storage lifetimes, Chrome limitations and regression checks.
+
+| Work | Status | Acceptance to record |
+| --- | --- | --- |
+| Phase 8 · Visual Redesign and Themes | Planned | Light, dark and system themes, saved preference, keyboard navigation, narrow and wide panel layouts, scrollable content and existing privacy controls. |
+| Phase 9 · Side Panel Behaviour and State Preservation | Planned | Native close and toolbar reopen, compatibility fallback, restoration of session data and UI choices, and cleanup across close, reopen and tab or document changes. |
+| Phase 10 · Integration and Regression Testing | Pending Phases 8 and 9 | Full original feature regression, stored-profile compatibility, privacy and native form submission, manifest and network audit, and README updates. Record automated and native Chrome results separately. |
+
+Enhancement implementation and runtime tests have yet to begin. The original native Chrome acceptance checklist is still pending. Check the native close API and its fallback on the Chrome versions tested, and verify Scroll Map coverage both when geometry is stable and when closing the panel changes the page layout. Release sign-off remains pending.
