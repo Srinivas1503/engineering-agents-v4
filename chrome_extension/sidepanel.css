@@ -87,7 +87,7 @@ button:enabled, select:enabled, summary { cursor: pointer; }
 button:enabled:hover { background: var(--button-hover, var(--inset)); }
 :where(button, input, select, textarea):disabled { opacity: .65; }
 
-button:where(#connect, #calculator-capture, #calculator-save, #reference-profile button:first-child, #reference-save-field,
+button:where(#connect, #calculator-capture, #calculator-save, #reference-profile button:first-child, #reference-save-field, #mapping-verify-all,
   #form-initial, #form-checkpoint button, #form-compare, #save-exclusions) {
   border-color: var(--primary);
   background: var(--primary-button);
@@ -337,7 +337,7 @@ fieldset {
 
 #reference-fields strong, #reference-fields span { display: block; }
 #reference-fields span, #reference-capture-text, #reference-preview-value, #reference-preview-current,
-#verification-list dd, .mapping-value, .form-comparison-values {
+#verification-list dd, #mapping-fields dd, .mapping-value, .form-comparison-values {
   white-space: pre-wrap;
 }
 
@@ -349,15 +349,16 @@ fieldset {
 #mapping-fields li button { margin-inline-end: 6px; }
 .verification-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; }
 
-#verification-list dl {
+#verification-list dl, #mapping-fields dl {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 4px 8px;
   margin-block: 8px;
 }
 
-#verification-list dt { font-weight: 650; }
-#verification-list dd { margin: 0; }
+#verification-list dt, #mapping-fields dt { font-weight: 650; }
+#verification-list dd, #mapping-fields dd { margin: 0; }
+#mapping-coverage, #mapping-counts { font-weight: 650; }
 
 #form-checkpoint { margin-block: 12px; padding: 8px; border-radius: 7px; background: var(--inset); }
 #form-summary, #verification-empty { padding: 8px 10px; border-radius: 7px; background: var(--inset); }
@@ -393,5 +394,5 @@ fieldset {
 }
 
 @media (max-width: 275px) {
-  .form-comparison-values, #verification-list dl { grid-template-columns: minmax(0, 1fr); }
+  .form-comparison-values, #verification-list dl, #mapping-fields dl { grid-template-columns: minmax(0, 1fr); }
 }

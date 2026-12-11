@@ -163,7 +163,8 @@
   }
 
   function formId(form) {
-    return elementId(form, JSON.stringify([form.id, form.getAttribute("name"), form.getAttribute("action")]));
+    return elementId(form, JSON.stringify([form.id, form.getAttribute("name"), form.getAttribute("aria-label"),
+      form.method, form.action || form.getAttribute("action")]));
   }
 
   function formLabel(form, index) {
@@ -239,6 +240,17 @@
     return (legend && labelText(legend).trim().slice(0, 120)) || field.name?.slice(0, 120) || "";
   }
 
+  function choiceDefinitions(source) {
+    const [field] = source.controls;
+    // Choice definitions are independent of which options are currently selected.
+    const controls = source.kind === "radio" ? source.controls : field.options;
+    if (!controls) return undefined;
+    if (controls.length > 300) return null;
+    const choices = Array.from(controls, option =>
+      [source.kind === "radio" ? fieldLabel(option, "") : option.label, option.getAttribute("value")]);
+    return choices.some(([label, code]) => label.length > 120 || (code?.length ?? 0) > 120) ? null : choices;
+  }
+
   function mappingMetadata(source) {
     const [field] = source.controls;
     const rawName = field.getAttribute("name") || "";
@@ -248,14 +260,19 @@
     const autocomplete = (field.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/)
       .filter(token => token && token.length <= 100).slice(0, 8);
     const labels = source.kind === "radio" ? [radioLabel(source)] : fieldLabels(field);
-    const hints = [...new Set([...labels, name, htmlId].map(hint => hint.trim()).filter(Boolean))];
+    const hints = [...new Set([...labels, rawName.length <= 100 ? name : "", rawId.length <= 100 ? htmlId : ""]
+      .map(hint => hint.trim()).filter(Boolean))];
     const bounded = hints.length <= 10 && hints.every(hint => hint.length <= 120);
     const locatorId = source.kind === "radio" ? "" : rawId;
-    const locator = bounded && (rawName.trim() || locatorId.trim()) && rawName.length <= 100 && locatorId.length <= 100
-      ? JSON.stringify([source.kind, rawName, locatorId, labels.map(label => label.trim()).filter(Boolean), autocomplete])
+    const choices = choiceDefinitions(source);
+    const descriptor = bounded && choices !== null && (rawName.trim() || locatorId.trim())
+      && rawName.length <= 100 && locatorId.length <= 100
+      ? JSON.stringify([source.kind, rawName, locatorId, labels.map(label => label.trim()).filter(Boolean), autocomplete,
+        ...(choices === undefined ? [] : [choices])])
       : null;
-    const metadata = { name, htmlId, autocomplete, hints: bounded ? hints : null, locator };
-    return { ...metadata, id: elementId(field, JSON.stringify([source.id, metadata]), mappingIds) };
+    const metadata = { name, htmlId, autocomplete, hints: bounded ? hints : null,
+      locator: descriptor?.length <= 4000 ? descriptor : null };
+    return { ...metadata, id: elementId(field, JSON.stringify([source.id, metadata, choices]), mappingIds) };
   }
 
   function templateContext(form) {
@@ -310,11 +327,14 @@
         snapshot.skipped++;
         continue;
       }
-      const value = readFormValue(source);
+      let value = readFormValue(source);
       if (value === null || (typeof value === "string" && value.length > 2000)
         || (Array.isArray(value) && (value.length > 30 || value.some(option => option.value.length > 2000)))) {
-        snapshot.skipped++;
-        continue;
+        if (!detect) {
+          snapshot.skipped++;
+          continue;
+        }
+        value = null;
       }
       const [field] = source.controls;
       const groupLabel = radioLabel(source);
