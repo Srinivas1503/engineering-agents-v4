@@ -1,18 +1,19 @@
 import {
-  CALCULATOR_LIMIT, PANEL_SECTION_KEY, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, getPanelChoices,
-  getTheme, isFormId, parseExclusions, prepareLocalStorage, referenceText, removeFormSession, removePage, resetPageResults,
-  saveExclusions, savePanelChoice, saveTheme, setCalculatorEntries, setPage, withoutReferenceDraft
+  CALCULATOR_LIMIT, DETAIL_PREFIX, PANEL_SECTION_KEY, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, getPanelChoices,
+  getTheme, isComparisonId, isFormId, parseExclusions, prepareLocalStorage, referenceText, removeFormSession, removePage, resetPageResults,
+  saveExclusions, savePanelChoice, saveTheme, setCalculatorEntries, setFormSession, setPage, withoutReferenceDraft
 } from "./storage.js";
 import { MAX_NUMBER_TEXT, capturedNumbers, parseNumber } from "./features/calculator.js";
 import { getReferenceCaptureTarget, getReferenceView, updateReferences } from "./features/references.js";
 import { addVerification, getVerificationView, updateVerification } from "./features/verification.js";
 import { handleFieldMapping } from "./features/field-mapping.js";
-import { readFormDifferences, updateFormDifferences } from "./features/form-differences.js";
+import { comparisonView, getDetailedComparison, readFormDifferences, updateFormDifferences } from "./features/form-differences.js";
 
 const CALCULATOR_MENU = "add-to-calculator";
 const REFERENCE_MENU = "save-reference";
 const VERIFY_MENU = "verify-reference";
 const panelUrl = chrome.runtime.getURL("sidepanel.html");
+const comparisonUrl = chrome.runtime.getURL("comparison.html");
 const PAGE_REPLY_LIMIT = 3000;
 let pending = prepareLocalStorage().catch(() => {});
 let selection;
@@ -42,6 +43,12 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type === "comparison-read" && sender.id === chrome.runtime.id && sender.frameId === 0
+    && Number.isInteger(sender.tab?.id) && isComparisonId(message.id)
+    && (sender.url === comparisonUrl || sender.url === comparisonUrl + "#" + message.id)) {
+    enqueue(() => readDetailedComparison(sender.tab.id, message.id)).then(respond, () => respond({ status: "error" }));
+    return true;
+  }
   if (sender.id !== chrome.runtime.id || sender.url !== panelUrl || sender.tab) return;
   if (!message || typeof message.type !== "string") return;
 
@@ -115,6 +122,7 @@ async function handlePanelMessage(message, sender) {
       if (message.type === "form-difference-read") {
         return { status: "ok", ...await readFormDifferences(page, message.tabId, sendPage) };
       }
+      if (message.action === "open-detailed") return { status: await openDetailedComparison(page, message, sendPage) };
       return { status: await updateFormDifferences(page, message, sendPage, getExclusions) };
     }
     case "page-status":
@@ -133,6 +141,46 @@ async function handlePanelMessage(message, sender) {
     default:
       return { status: "invalid" };
   }
+}
+
+async function openDetailedComparison(page, message, sendPage) {
+  if (!page || page.documentId !== message.documentId) return "form-unavailable";
+  const detail = await getDetailedComparison(message.tabId, page.documentId, sendPage);
+  if (!detail || detail.state.formId !== message.formId
+    || detail.state.comparison.sourceId !== message.checkpointId || detail.state.comparison.id !== message.comparisonId) {
+    return "comparison-unavailable";
+  }
+  // Comparisons recorded before this version can still be opened.
+  const { state } = detail;
+  if (!state.comparison.id) {
+    state.comparison.id = crypto.randomUUID();
+    await setFormSession(message.tabId, state);
+  }
+  const id = state.comparison.id;
+  const tab = await chrome.tabs.create({ windowId: message.windowId, url: comparisonUrl + "#" + id });
+  if (!Number.isInteger(tab.id)) return "comparison-unavailable";
+  await chrome.storage.session.set({
+    [DETAIL_PREFIX + tab.id]: { id, sourceTabId: message.tabId, documentId: page.documentId }
+  });
+  return "ok";
+}
+
+async function readDetailedComparison(tabId, id) {
+  const key = DETAIL_PREFIX + tabId;
+  const { [key]: binding } = await chrome.storage.session.get(key);
+  if (binding?.id !== id || !Number.isInteger(binding.sourceTabId) || typeof binding.documentId !== "string") {
+    return { status: "expired" };
+  }
+  const { sourceTabId, documentId } = binding;
+  const page = await getPage(sourceTabId);
+  const detail = page?.documentId === documentId
+    && await getDetailedComparison(sourceTabId, documentId, request => sendToPage(sourceTabId, documentId, request), id);
+  if (detail === undefined) return { status: "error" };
+  if (!detail) {
+    await chrome.storage.session.remove(key);
+    return { status: "expired" };
+  }
+  return { status: "ok", sourceTabId, formLabel: detail.formLabel, comparison: comparisonView(detail.state, true) };
 }
 
 function finishSelection(request, result) {
@@ -503,6 +551,11 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === "loading" || change.url !== undefined) {
     cancelTabSelection(tabId);
     enqueue(async () => {
+      if (change.url !== undefined) {
+        const key = DETAIL_PREFIX + tabId;
+        const { [key]: binding } = await chrome.storage.session.get(key);
+        if (binding && change.url !== comparisonUrl + "#" + binding.id) await chrome.storage.session.remove(key);
+      }
       const page = await getPage(tabId);
       if (!page) return;
       await sendToPage(tabId, page.documentId, { type: "disconnect" });
@@ -513,7 +566,10 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
 
 function forgetPage(tabId) {
   cancelTabSelection(tabId);
-  enqueue(() => removePage(tabId)).catch(() => {});
+  enqueue(async () => {
+    await removePage(tabId);
+    await chrome.storage.session.remove(DETAIL_PREFIX + tabId);
+  }).catch(() => {});
 }
 
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {

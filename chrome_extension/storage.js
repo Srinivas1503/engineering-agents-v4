@@ -6,6 +6,7 @@ export const DEFAULT_PANEL_SECTION = "calculator";
 export const DEFAULT_CALCULATOR_OPERATION = "sum";
 export const PAGE_PREFIX = "page:";
 export const FORM_PREFIX = "form:";
+export const DETAIL_PREFIX = "comparison-view:";
 export const CHECKPOINT_LIMIT = 10;
 export const CALCULATOR_KEY = "calculatorEntries";
 export const CALCULATOR_LIMIT = 100;
@@ -355,6 +356,10 @@ export function isFormId(value) {
   return typeof value === "string" && /^\d{1,16}$/.test(value);
 }
 
+export function isComparisonId(value) {
+  return typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
+}
+
 const textFieldKinds = new Set(["text", "search", "email", "tel", "url", "number", "textarea"]);
 const choiceKinds = new Set(["radio", "select-one", "select-multiple"]);
 
@@ -390,6 +395,9 @@ export async function getFormSession(tabId, documentId) {
       && validFormSnapshot(item.snapshot))
     || new Set(state.checkpoints.map(item => item.id)).size !== state.checkpoints.length) return null;
   if (state.comparison !== null && (!state.comparison || !validFormSnapshot(state.comparison.current)
+    || (state.comparison.id !== undefined && !isComparisonId(state.comparison.id))
+    || (state.comparison.createdAt !== undefined && (!Number.isSafeInteger(state.comparison.createdAt)
+      || state.comparison.createdAt <= 0 || state.comparison.createdAt > 8640000000000000))
     || (state.comparison.sourceId !== null && !state.checkpoints.some(item => item.id === state.comparison.sourceId)))) return null;
   return state;
 }

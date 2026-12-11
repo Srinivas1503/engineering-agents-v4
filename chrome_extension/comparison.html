@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Form Helper · Detailed Comparison</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="comparison.css">
+  <script type="module" src="comparison.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Detailed comparison</h1>
+    <p id="comparison-status" role="status">Loading comparison…</p>
+    <section id="comparison-content" aria-label="Form comparison" hidden>
+      <h2 id="comparison-form"></h2>
+      <p id="comparison-baseline"></p>
+      <p id="comparison-summary"></p>
+      <label for="comparison-filter">Show</label>
+      <select id="comparison-filter">
+        <option value="changed">Changed fields only</option>
+        <option value="all">All comparable fields</option>
+      </select>
+      <p id="comparison-empty" hidden>No comparable fields in this view.</p>
+      <ul id="comparison-rows" aria-label="Compared fields"></ul>
+      <section id="comparison-unavailable" hidden>
+        <h3>Fields not compared</h3>
+        <ul id="comparison-unavailable-list"></ul>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

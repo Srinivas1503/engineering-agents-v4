@@ -22,10 +22,11 @@ function sameValue(before, after) {
   return unmatched.map(key).sort().every((value, index) => value === keys[index]);
 }
 
-export function compareForms(previous, current) {
+export function compareForms(previous, current, includeUnchanged = false) {
   const remaining = new Map(current.fields.map(field => [field.id, field]));
   const changes = [];
   const unavailable = [];
+  const rows = [];
   for (const before of previous.fields) {
     const after = remaining.get(before.id);
     remaining.delete(before.id);
@@ -36,17 +37,40 @@ export function compareForms(previous, current) {
         id: after.id, label: after.label, before: before.value, after: after.value,
         status: isEmpty(before.value) ? "Populated" : isEmpty(after.value) ? "Cleared" : "Modified"
       });
+      if (includeUnchanged) rows.push(changes.at(-1));
+    } else if (includeUnchanged) {
+      rows.push({ id: after.id, label: after.label, before: before.value, after: after.value, status: "Unchanged" });
     }
   }
   for (const field of remaining.values()) unavailable.push({ label: field.label, reason: "No matching snapshot field" });
-  return { changes, unavailable, previousSkipped: previous.skipped, currentSkipped: current.skipped };
+  return { changes, unavailable, previousSkipped: previous.skipped, currentSkipped: current.skipped,
+    ...(includeUnchanged && { rows }) };
 }
 
-function comparisonView(state) {
+export function comparisonView(state, detailed = false) {
   if (!state?.comparison) return null;
   const { sourceId, current } = state.comparison;
-  const baseline = sourceId === null ? state.initial : state.checkpoints.find(item => item.id === sourceId).snapshot;
-  return { sourceId, ...compareForms(baseline, current) };
+  const checkpoint = state.checkpoints.find(item => item.id === sourceId);
+  const baseline = checkpoint?.snapshot ?? state.initial;
+  const { changes, ...view } = compareForms(baseline, current, detailed);
+  const identity = { sourceId, id: state.comparison.id };
+  return detailed
+    ? { ...identity, ...view, changeCount: changes.length, baselineName: checkpoint?.name ?? "Initial snapshot",
+      baselineAt: checkpoint?.createdAt, comparedAt: state.comparison.createdAt }
+    : { ...identity, ...view, changes };
+}
+
+export async function getDetailedComparison(tabId, documentId, sendPage, expectedId) {
+  const state = await getFormSession(tabId, documentId);
+  if (!state?.comparison || (expectedId !== undefined && state.comparison.id !== expectedId)) return null;
+  const forms = await listForms(sendPage);
+  if (!forms) return undefined;
+  const form = forms.find(item => item.id === state.formId);
+  if (!form) {
+    await removeFormSession(tabId);
+    return null;
+  }
+  return { state, formLabel: form.label };
 }
 
 export async function listForms(sendPage) {
@@ -120,13 +144,14 @@ export async function updateFormDifferences(page, message, sendPage, getExclusio
     if (action === "checkpoint") state.checkpoints.push({
       id: crypto.randomUUID(), name, createdAt: Date.now(), snapshot: reply.snapshot
     });
-    else state.comparison = { sourceId: checkpointId, current: reply.snapshot };
+    else state.comparison = { sourceId: checkpointId, current: reply.snapshot, id: crypto.randomUUID(), createdAt: Date.now() };
     await setFormSession(tabId, state);
   }
   return "ok";
 }
 
 const messages = {
+  "comparison-unavailable": "This comparison is no longer available. Compare the form again.",
   "form-unavailable": "This form is no longer available. Find forms again.",
   "field-unavailable": "This field is unavailable. Compare again to refresh the results.",
   "needs-snapshot": "Capture an initial snapshot first.",
@@ -156,6 +181,7 @@ export function setupFormDifferences(send, context) {
   const baseline = document.querySelector("#form-baseline");
   const remove = document.querySelector("#form-delete");
   const compare = document.querySelector("#form-compare");
+  const openDetailed = document.querySelector("#form-open-detailed");
   const summary = document.querySelector("#form-summary");
   const counts = document.querySelector("#form-counts");
   const results = document.querySelector("#form-results");
@@ -209,6 +235,7 @@ export function setupFormDifferences(send, context) {
 
     const comparison = session?.comparison;
     const current = comparison && (comparison.sourceId ?? "") === source ? comparison : null;
+    openDetailed.disabled = !current;
     results.replaceChildren();
     counts.textContent = "";
     if (!current) return;
@@ -294,6 +321,12 @@ export function setupFormDifferences(send, context) {
   baseline.addEventListener("change", () => { source = baseline.value; render(); });
   remove.addEventListener("click", () => update("delete", { checkpointId: source }));
   compare.addEventListener("click", () => update("compare", { checkpointId: source || null }));
+  openDetailed.addEventListener("click", () => {
+    const comparison = view?.session?.comparison;
+    if (comparison && (comparison.sourceId ?? "") === source) {
+      update("open-detailed", { checkpointId: source || null, comparisonId: comparison.id });
+    }
+  });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (!open || area !== "session") return;
     const tabId = context().tabId;
