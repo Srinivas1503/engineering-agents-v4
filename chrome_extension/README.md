@@ -2,6 +2,17 @@
 
 Form Helper is a read-only Chrome extension for working with webpages and online forms. Calculator collects numbers from supported selections and manual entry. References keeps named profiles with custom fields. Verification compares highlighted values against the active profile. Form Differences compares form values with temporary snapshots and checkpoints. Scroll Map helps navigate long pages.
 
+## Version 1.1.0
+
+The enhancement release is approved after successful manual Chrome acceptance.
+
+- Modern side panel with a compact connection indicator, readable results, and independently scrollable feature content.
+- Light, Dark, and System themes, with the selected theme remembered on the device.
+- Compact, keyboard-accessible feature navigation that stays visible while content scrolls.
+- Collapsible Privacy settings, closed by default.
+- Native side panel closing through the header where Chrome supports it, with reopening from the toolbar. Chrome’s own close control is available on older versions.
+- Restoration of the last feature and calculator operation within the browser session. Existing feature data keeps its original session, tab, and document boundaries.
+
 ## Install in Chrome
 
 1. Open `chrome://extensions` in Chrome 116 or newer.
@@ -18,7 +29,7 @@ The header and five feature buttons stay visible while you scroll the content. O
 
 ## Close and reopen Form Helper
 
-Use **Close Form Helper panel** in the header when your Chrome version supports it. Chrome’s native close button is also available. Click the Form Helper toolbar icon to reopen the panel.
+Use **Close Form Helper panel** in the header when Chrome supports programmatic closing. Form Helper uses Chrome’s window-wide side panel, so this closes the panel in the current browser window. On versions without that API, use Chrome’s native close button. Click the Form Helper toolbar icon to reopen the panel.
 
 Form Helper restores the last feature and calculator operation for the current browser session. That remembered choice is shared across windows, and choosing a different feature or operation in one open panel leaves other open panels where they are. Calculator values, working profiles, verification results, snapshots and checkpoints keep their usual session lifetimes and tab and document boundaries. The theme persists across browser restarts.
 
@@ -113,9 +124,11 @@ The map works in the connected main document. It omits nested scroll containers,
 
 ## Final manual acceptance checklist
 
-Native Chrome acceptance is pending. Automated results and the checks they cover are listed in [PROGRESS.md](PROGRESS.md#phase-7-acceptance). Record the Chrome version, target URL scheme, and result for each of these checks.
+The required manual Chrome acceptance checks passed for 1.1.0, as reported by the release approver. Use this checklist for future regression runs. Record the Chrome version, target URL scheme and result for each check, and use fictional data. See the [release record](PROGRESS.md#version-110-release).
 
 - Load the extension unpacked, open all five sections, and confirm that the three context-menu actions appear for eligible selections. Check a restricted Chrome page and the local fixture.
+- Run the [Phase 8 panel and theme checks](#phase-8-panel-and-theme-checks), including keyboard focus, narrow and wide widths, independent content scrolling, opening Privacy settings, and changing the OS theme while the panel is open.
+- Run the [Phase 9 close and reopen checks](#phase-9-close-and-reopen-checks), including release of panel space, toolbar reopening, two windows, restoration of the last feature and calculator operation, and state after a full Chrome restart.
 - Run the [Calculator checks](#calculator-checks), including a number from each of two tabs, all operations, and a real clipboard paste.
 - Run the [Reference profile checks](#reference-profile-checks), including explicit persistence, deletion, and a real browser restart.
 - Run the [Verification checks](#verification-checks), including ambiguous labels, manual choice, and invalidation across two tabs.
@@ -140,7 +153,9 @@ The extension works locally. It uses `chrome.storage.session` for working profil
 
 - Capture needs a connected main document and a selection Chrome and the page can both verify. Browser-internal pages and selections spanning several DOM text nodes are unsupported. Some controls, including native number inputs, may not expose selection positions. Use manual entry when a selection is unavailable.
 - Sensitive-field detection is best-effort and uses field types, identifiers, labels, autocomplete hints, and CSS text masking. A site can render sensitive data as ordinary text or use a custom control the extension cannot identify.
-- See [PROGRESS.md](PROGRESS.md) for actual test results and browser checks still pending.
+- Page capture and form comparison are scoped to the connected main document. Chrome restricts access to internal pages and local files without file URL permission. The Scroll Map covers the main document’s scroll container, and its viewed areas can reset when opening or closing the panel changes the page geometry.
+- On Chrome versions without the programmatic close API, the header close button is unavailable. Use Chrome’s native close control, then reopen Form Helper from its toolbar icon.
+- See the [release record](PROGRESS.md#version-110-release) for acceptance status and the [review results](PROGRESS.md#final-release-readiness-review) for automated evidence.
 
 ## Project files
 
