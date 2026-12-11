@@ -170,12 +170,19 @@ export function setupReferences(send, context) {
   let busy = false;
   let direct;
 
+  function setCaptureActive(button, fieldName, capturing) {
+    button.toggleAttribute("data-capturing", capturing);
+    button.textContent = capturing ? "Capturing…" : "Capture";
+    button.setAttribute("aria-label", `${capturing ? "Capturing value for" : "Capture value for"} ${fieldName}`);
+  }
+
   function closeDirectCapture(message, restoreFocus = false) {
     const trigger = direct?.trigger;
     const focused = document.activeElement;
     const returnFocus = restoreFocus && !preview.hidden
       && (focused === document.body || preview.contains(focused));
     const port = direct?.port;
+    if (trigger) setCaptureActive(trigger, direct.field.name, false);
     direct = undefined;
     port?.disconnect();
     preview.hidden = true;
@@ -199,6 +206,7 @@ export function setupReferences(send, context) {
       const port = chrome.runtime.connect({ name: "form-helper-selection" });
       const operation = { port, profileId: active.id, profileName: active.name, field, trigger };
       direct = operation;
+      setCaptureActive(trigger, field.name, true);
       status.textContent = `Select a value for ${operation.profileName} · ${field.name}. Press Escape to cancel.`;
       port.onMessage.addListener(reply => {
         if (direct !== operation) return;
@@ -355,9 +363,7 @@ export function setupReferences(send, context) {
       value.textContent = field.value || "(empty)";
       const capture = document.createElement("button");
       capture.type = "button";
-      capture.textContent = "Capture";
       capture.dataset.action = "capture";
-      capture.setAttribute("aria-label", `Capture value for ${field.name}`);
       const edit = document.createElement("button");
       edit.type = "button";
       edit.textContent = "Edit";
@@ -369,6 +375,9 @@ export function setupReferences(send, context) {
       removeField.dataset.action = "delete-field";
       removeField.setAttribute("aria-label", `Remove ${field.name}`);
       row.append(name, value, capture, edit, removeField);
+      const capturing = direct?.profileId === active.id && direct.field.id === field.id;
+      setCaptureActive(capture, field.name, capturing);
+      if (capturing) direct.trigger = capture;
       return row;
     }));
   }

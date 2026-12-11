@@ -411,17 +411,24 @@ export async function getFormSession(tabId, documentId) {
   const key = FORM_PREFIX + tabId;
   const state = (await chrome.storage.session.get(key))[key];
   if (!state || state.documentId !== documentId || !isFormId(state.formId) || !validFormSnapshot(state.initial)) return null;
+  if (state.initialAt !== undefined && !validCaptureTime(state.initialAt)) return null;
   if (!Array.isArray(state.checkpoints) || state.checkpoints.length > CHECKPOINT_LIMIT
     || !state.checkpoints.every(item => isId(item?.id) && typeof item.name === "string" && referenceName(item.name) === item.name
-      && Number.isSafeInteger(item.createdAt) && item.createdAt > 0 && item.createdAt <= 8640000000000000
+      && validCaptureTime(item.createdAt)
       && validFormSnapshot(item.snapshot))
     || new Set(state.checkpoints.map(item => item.id)).size !== state.checkpoints.length) return null;
-  if (state.comparison !== null && (!state.comparison || !validFormSnapshot(state.comparison.current)
+  if (state.comparison !== null && (!state.comparison
+    || (state.comparison.targetId == null ? !validFormSnapshot(state.comparison.current)
+      : state.comparison.targetId === state.comparison.sourceId
+        || !state.checkpoints.some(item => item.id === state.comparison.targetId))
     || (state.comparison.id !== undefined && !isComparisonId(state.comparison.id))
-    || (state.comparison.createdAt !== undefined && (!Number.isSafeInteger(state.comparison.createdAt)
-      || state.comparison.createdAt <= 0 || state.comparison.createdAt > 8640000000000000))
+    || (state.comparison.createdAt !== undefined && !validCaptureTime(state.comparison.createdAt))
     || (state.comparison.sourceId !== null && !state.checkpoints.some(item => item.id === state.comparison.sourceId)))) return null;
   return state;
+}
+
+function validCaptureTime(value) {
+  return Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000;
 }
 
 export function setFormSession(tabId, session) {

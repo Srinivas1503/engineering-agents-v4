@@ -8,7 +8,7 @@ import { MAX_NUMBER_TEXT, capturedNumbers, parseNumber } from "./features/calcul
 import { getReferenceCaptureTarget, getReferenceView, updateReferences } from "./features/references.js";
 import { addVerification, getVerificationView, updateVerification } from "./features/verification.js";
 import { handleFieldMapping } from "./features/field-mapping.js";
-import { comparisonView, getDetailedComparison, readFormDifferences, updateFormDifferences } from "./features/form-differences.js";
+import { comparisonView, formCopy, getDetailedComparison, readFormDifferences, updateFormDifferences } from "./features/form-differences.js";
 
 const CALCULATOR_MENU = "add-to-calculator";
 const REFERENCE_MENU = "save-reference";
@@ -142,6 +142,14 @@ async function handlePanelMessage(message, sender) {
       const reply = await handleFieldMapping(page, message, request => sendToPage(message.tabId, page.documentId, request), getExclusions);
       return record ? { ...reply, recordId: record.id } : reply;
     }
+    case "capture-form-copy":
+    case "check-form-copy": {
+      const page = await getConnectedPage(message);
+      if (!page || page.documentId !== message.documentId) return { status: "form-unavailable" };
+      const record = await getRecord(message.tabId);
+      if (record?.id !== message.recordId) return { status: "form-unavailable" };
+      return formCopy(message, request => sendToPage(message.tabId, page.documentId, request), getExclusions);
+    }
     case "form-difference-read":
     case "form-difference-update": {
       const page = await getConnectedPage(message);
@@ -212,6 +220,7 @@ async function openDetailedComparison(page, message, sendPage) {
   if (!page || page.documentId !== message.documentId) return "form-unavailable";
   const detail = await getDetailedComparison(message.tabId, page.documentId, sendPage);
   if (!detail || detail.state.formId !== message.formId
+    || (detail.state.comparison.targetId ?? null) !== (message.targetId ?? null)
     || detail.state.comparison.sourceId !== message.checkpointId || detail.state.comparison.id !== message.comparisonId) {
     return "comparison-unavailable";
   }
@@ -247,7 +256,9 @@ async function readDetailedComparison(tabId, id, message) {
   }
   const comparison = comparisonView(detail.state, true);
   if (message.type === "comparison-locate") {
-    if (!comparison.rows.some(row => row.id === message.fieldId)) return { status: "field-unavailable" };
+    if (comparison.targetId !== null || !comparison.rows.some(row => row.id === message.fieldId)) {
+      return { status: "field-unavailable" };
+    }
     const reply = await sendToPage(sourceTabId, documentId, { type: "go-to-form-field",
       formId: detail.state.formId, fieldId: message.fieldId, exclusions: await getExclusions() });
     if (reply?.status !== "ok") return { status: "field-unavailable" };

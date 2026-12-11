@@ -52,7 +52,10 @@ function renderRows() {
     heading.textContent = field.label + " · " + field.status;
     const values = document.createElement("dl");
     values.className = "comparison-values";
-    values.append(cell("Previous", field.before), cell("Current", field.after));
+    const savedTarget = comparison.targetId !== null;
+    values.append(cell(savedTarget ? "From" : "Previous", field.before), cell(savedTarget ? "To" : "Current", field.after));
+    row.append(heading, values);
+    if (savedTarget) return row;
     const locate = document.createElement("button");
     locate.type = "button";
     locate.textContent = "Locate Field";
@@ -65,7 +68,7 @@ function renderRows() {
       status.hidden = reply?.status === "ok";
       status.textContent = status.hidden ? "" : "The source field is unavailable. Compare the form again if it changed.";
     });
-    row.append(heading, values, locate);
+    row.append(locate);
     return row;
   }));
   empty.textContent = filter.value === "all" ? "No comparable fields." : "No changed fields.";
@@ -94,13 +97,16 @@ async function refresh() {
   sourceTabId = reply.sourceTabId;
   comparison = reply.comparison;
   form.textContent = reply.formLabel;
-  baseline.textContent = "Baseline: " + comparison.baselineName
-    + (comparison.baselineAt ? " · " + new Date(comparison.baselineAt).toLocaleString() : "")
-    + (comparison.comparedAt ? " · Compared " + new Date(comparison.comparedAt).toLocaleString() : "");
+  const sourceLabel = (name, time) => name + (time ? " (" + new Date(time).toLocaleString() + ")" : "");
+  baseline.textContent = "From " + sourceLabel(comparison.baselineName, comparison.baselineAt)
+    + " to " + sourceLabel(comparison.targetName, comparison.targetAt);
+  const skipped = comparison.targetId === null
+    ? `${comparison.previousSkipped} previous, ${comparison.currentSkipped} current`
+    : `${comparison.previousSkipped} from, ${comparison.currentSkipped} to`;
   summary.textContent = comparison.changeCount + " changed · " + comparison.rows.length + " comparable"
     + (comparison.unavailable.length ? " · " + comparison.unavailable.length + " not compared" : "")
     + (comparison.previousSkipped || comparison.currentSkipped
-      ? " · Skipped during capture: " + comparison.previousSkipped + " previous, " + comparison.currentSkipped + " current" : "");
+      ? " · Skipped during capture: " + skipped : "");
   unavailable.hidden = !comparison.unavailable.length;
   for (const entry of comparison.unavailable) {
     const item = document.createElement("li");

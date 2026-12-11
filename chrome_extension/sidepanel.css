@@ -57,6 +57,37 @@ label { font-weight: 600; }
 input::placeholder { color: var(--muted); }
 input[type="checkbox"] { min-block-size: auto; accent-color: var(--primary); }
 
+.quick-actions-setting { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+#quick-actions-enabled {
+  appearance: none;
+  position: relative;
+  inline-size: 34px;
+  block-size: 20px;
+  margin: 0;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--surface);
+  cursor: inherit;
+}
+#quick-actions-enabled::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: 14px;
+  block-size: 14px;
+  border: 7px solid currentColor;
+  border-radius: 50%;
+}
+#quick-actions-enabled:checked {
+  background: var(--primary-button);
+  color: var(--on-primary);
+}
+#quick-actions-enabled:checked::before { inset-inline-start: auto; inset-inline-end: 2px; }
+#quick-actions-status { margin-block: 2px 0; color: var(--danger); }
+#quick-actions-status:empty { display: none; }
+
 textarea {
   display: block;
   inline-size: 100%;
@@ -294,6 +325,12 @@ fieldset {
 }
 
 #reference-fields button, #verification-list button { margin-block-start: 5px; margin-inline-end: 6px; }
+#reference-fields button[data-capturing] {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--on-primary);
+  --button-hover: var(--primary-hover);
+}
 #reference-preview { min-inline-size: 0; margin: 8px 0; padding: 8px; border-radius: 7px; }
 #verification-list select { display: block; inline-size: 100%; margin-block-start: 5px; }
 #mapping-controls { min-inline-size: 0; padding: 8px; border: 1px solid var(--border); border-radius: 7px; }
@@ -313,6 +350,15 @@ fieldset {
 #mapping-coverage, #mapping-counts { font-weight: 650; }
 
 #form-checkpoint { margin-block: 12px; padding: 8px; border-radius: 7px; background: var(--inset); }
+#form-copy-text {
+  max-block-size: 18rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-block: 4px 8px;
+  padding: 8px;
+  background: var(--inset);
+}
 #form-summary, #verification-empty { padding: 8px 10px; border-radius: 7px; background: var(--inset); }
 #verification-counts, #form-counts { font-weight: 650; }
 

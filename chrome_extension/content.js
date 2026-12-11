@@ -448,8 +448,10 @@
     return name ? `${index + 1}. ${name}` : `Form ${index + 1}`;
   }
 
-  function fieldLabel(field, fallback) {
-    return [...fieldLabels(field), field.getAttribute("name"), field.id]
+  function fieldLabel(field, fallback, allowIdentifiers = true) {
+    const labels = fieldLabels(field);
+    if (allowIdentifiers) labels.push(field.getAttribute("name"), field.id);
+    return labels
       .find(label => label?.trim())?.trim().slice(0, 120) || fallback;
   }
 
@@ -483,13 +485,15 @@
       || (field.required && field.size <= 1 && field.options[0] === option && option.parentElement === field);
   }
 
-  function readFormValue({ controls: [field, ...others], kind }) {
+  function readFormValue({ controls: [field, ...others], kind }, allowIdentifiers = true) {
     if (kind === "number" && field.validity?.badInput) return null;
     if (kind === "checkbox") return field.checked;
     if (kind === "radio") {
       const selected = [field, ...others].filter(option => option.checked);
       if (selected.length > 1) return null;
-      return selected.map(option => ({ id: elementIds.get(option).id, value: option.value, label: fieldLabel(option, "") }));
+      return selected.map(option => ({
+        id: elementIds.get(option).id, value: option.value, label: fieldLabel(option, "", allowIdentifiers)
+      }));
     }
     if (kind === "select-one" || kind === "select-multiple") {
       if (field.selectedOptions.length > 30) return null;
@@ -511,11 +515,11 @@
     return source.id && source.controls.every(control => !isExcludedField(control, exclusions) && visibleField(control));
   }
 
-  function radioLabel(source) {
+  function radioLabel(source, allowIdentifiers = true) {
     if (source.kind !== "radio") return "";
     const [field] = source.controls;
     const legend = fieldsetLegend(field);
-    return (legend && labelText(legend).trim().slice(0, 120)) || field.name?.slice(0, 120) || "";
+    return (legend && labelText(legend).trim().slice(0, 120)) || (allowIdentifiers && field.name?.slice(0, 120)) || "";
   }
 
   function choiceDefinitions(source) {
@@ -588,6 +592,7 @@
     const fields = fieldSources(form);
     const excluded = source => source.controls.some(control => isExcludedField(control, exclusions));
     const detect = message.type === "detect-fields";
+    const copy = message.type === "read-form" && message.copy === true;
     if (message.type === "go-to-form-field") {
       if (stopSelection) return { status: "field-unavailable" };
       let source;
@@ -620,7 +625,7 @@
         snapshot.skipped++;
         continue;
       }
-      let value = readFormValue(source);
+      let value = readFormValue(source, !copy);
       if (value === null || (typeof value === "string" && value.length > 2000)
         || (Array.isArray(value) && (value.length > 30 || value.some(option => option.value.length > 2000)))) {
         if (!detect) {
@@ -630,8 +635,8 @@
         value = null;
       }
       const [field] = source.controls;
-      const groupLabel = radioLabel(source);
-      const label = groupLabel || fieldLabel(field, `Field ${snapshot.fields.length + 1}`);
+      const groupLabel = radioLabel(source, !copy);
+      const label = groupLabel || fieldLabel(field, `Field ${snapshot.fields.length + 1}`, !copy);
       const record = { id: source.id, kind: source.kind, label, value };
       if (detect) record.mapping = mappingMetadata(source);
       const length = JSON.stringify(record).length;
@@ -644,7 +649,8 @@
     }
     const context = detect ? templateContext(form) : null;
     const uniqueContext = context && !forms.some(item => item !== form && templateContext(item) === context);
-    return { status: "ok", snapshot, ...(detect && { templateContext: uniqueContext ? context : null }) };
+    return { status: "ok", snapshot, ...(detect && { templateContext: uniqueContext ? context : null }),
+      ...(copy && { label: form.getAttribute("aria-label")?.trim().slice(0, 100) || `Form ${forms.indexOf(form) + 1}` }) };
   }
 
   function highlightField(field, form) {
@@ -906,6 +912,7 @@
     let complete;
     let releaseTimer;
     let hoverFrame;
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
     function finish(result) {
       if (listeners.signal.aborted) return;
@@ -941,6 +948,8 @@
     }
 
     function show(box) {
+      const animate = box && !dragging && !reducedMotion.matches && boundary.style.display === "block";
+      boundary.style.transition = animate ? "left 150ms ease-out, top 150ms ease-out, width 150ms ease-out, height 150ms ease-out" : "none";
       boundary.style.display = box ? "block" : "none";
       if (!box) return;
       boundary.style.left = `${box.left}px`;

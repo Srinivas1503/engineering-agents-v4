@@ -1,5 +1,5 @@
 import {
-  CHECKPOINT_LIMIT, FORM_PREFIX, PAGE_PREFIX, getFormSession, isFormId, referenceName,
+  CHECKPOINT_LIMIT, EXCLUSIONS_KEY, FORM_PREFIX, PAGE_PREFIX, RECORD_PREFIX, getFormSession, isFormId, referenceName,
   removeFormSession, setFormSession, validFormSnapshot
 } from "../storage.js";
 
@@ -49,14 +49,16 @@ export function compareForms(previous, current, includeUnchanged = false) {
 
 export function comparisonView(state, detailed = false) {
   if (!state?.comparison) return null;
-  const { sourceId, current } = state.comparison;
+  const { sourceId, targetId = null, current } = state.comparison;
   const checkpoint = state.checkpoints.find(item => item.id === sourceId);
+  const target = state.checkpoints.find(item => item.id === targetId);
   const baseline = checkpoint?.snapshot ?? state.initial;
-  const { changes, ...view } = compareForms(baseline, current, detailed);
-  const identity = { sourceId, id: state.comparison.id };
+  const { changes, ...view } = compareForms(baseline, target?.snapshot ?? current, detailed);
+  const identity = { sourceId, targetId, id: state.comparison.id };
   return detailed
     ? { ...identity, ...view, changeCount: changes.length, baselineName: checkpoint?.name ?? "Initial snapshot",
-      baselineAt: checkpoint?.createdAt, comparedAt: state.comparison.createdAt }
+      baselineAt: checkpoint?.createdAt ?? state.initialAt,
+      targetName: target?.name ?? "Current form", targetAt: target?.createdAt ?? state.comparison.createdAt }
     : { ...identity, ...view, changes };
 }
 
@@ -98,7 +100,7 @@ export async function readFormDifferences(page, tabId, sendPage) {
 }
 
 export async function updateFormDifferences(page, message, sendPage, getExclusions) {
-  const { action, tabId, documentId, formId, checkpointId, fieldId } = message;
+  const { action, tabId, documentId, formId, checkpointId, targetId = null, fieldId } = message;
   if (!page || page.documentId !== documentId || !isFormId(formId)) return "form-unavailable";
   const existing = await getFormSession(tabId, documentId);
   const state = existing?.formId === formId ? existing : null;
@@ -114,7 +116,7 @@ export async function updateFormDifferences(page, message, sendPage, getExclusio
   if (action === "delete") {
     if (!checkpoint) return "missing-checkpoint";
     state.checkpoints = state.checkpoints.filter(item => item.id !== checkpointId);
-    if (state.comparison?.sourceId === checkpointId) state.comparison = null;
+    if (state.comparison?.sourceId === checkpointId || state.comparison?.targetId === checkpointId) state.comparison = null;
     await setFormSession(tabId, state);
     return "ok";
   }
@@ -125,7 +127,20 @@ export async function updateFormDifferences(page, message, sendPage, getExclusio
     if (state.checkpoints.some(item => item.name.toLowerCase() === name.toLowerCase())) return "duplicate-name";
   }
   if (action === "compare" && checkpointId !== null && !checkpoint) return "missing-checkpoint";
-  if (action === "navigate" && (state.comparison?.id !== message.comparisonId
+  if (action === "compare" && targetId !== null) {
+    if (checkpointId === targetId) return "same-checkpoint";
+    if (!state.checkpoints.some(item => item.id === targetId)) return "missing-checkpoint";
+    const forms = await listForms(sendPage);
+    if (!forms) return "error";
+    if (!forms.some(item => item.id === formId)) {
+      await removeFormSession(tabId);
+      return "form-unavailable";
+    }
+    state.comparison = { sourceId: checkpointId, targetId, id: crypto.randomUUID(), createdAt: Date.now() };
+    await setFormSession(tabId, state);
+    return "ok";
+  }
+  if (action === "navigate" && (state.comparison?.targetId != null || state.comparison?.id !== message.comparisonId
     || !comparisonView(state)?.changes.some(item => item.id === fieldId))) return "field-unavailable";
 
   const exclusions = await getExclusions();
@@ -140,7 +155,9 @@ export async function updateFormDifferences(page, message, sendPage, getExclusio
   if (reply?.status !== "ok" || !validFormSnapshot(reply.snapshot)) return "error";
   if (action !== "compare" && !reply.snapshot.fields.length) return "empty-form";
   if (action === "initial") {
-    await setFormSession(tabId, { documentId, formId, initial: reply.snapshot, checkpoints: [], comparison: null });
+    await setFormSession(tabId, {
+      documentId, formId, initial: reply.snapshot, initialAt: Date.now(), checkpoints: [], comparison: null
+    });
   } else {
     if (action === "checkpoint") state.checkpoints.push({
       id: crypto.randomUUID(), name, createdAt: Date.now(), snapshot: reply.snapshot
@@ -158,6 +175,7 @@ const messages = {
   "needs-snapshot": "Capture an initial snapshot first.",
   "snapshot-exists": "Reset this session before capturing another initial snapshot.",
   "missing-checkpoint": "That checkpoint is no longer available.",
+  "same-checkpoint": "Choose two different snapshots to compare.",
   "invalid-name": "Enter a checkpoint name of 1 to 100 characters.",
   "checkpoint-limit": "This form has reached its checkpoint limit.",
   "duplicate-name": "A checkpoint already uses that name.",
@@ -171,6 +189,34 @@ export function displayValue(value) {
   return value === "" ? "(empty)" : value;
 }
 
+export async function formCopy(message, sendPage, getExclusions) {
+  const { formId } = message;
+  if (!isFormId(formId)) return { status: "form-unavailable" };
+  const exclusions = await getExclusions();
+  const rules = JSON.stringify(exclusions);
+  if (message.type === "check-form-copy") {
+    if (message.rules !== rules) return { status: "copy-rules-changed" };
+    const forms = await listForms(sendPage);
+    return { status: forms?.some(item => item.id === formId) ? "ok" : "form-unavailable" };
+  }
+  const reply = await sendPage({ type: "read-form", formId, exclusions, copy: true });
+  if (reply?.status === "form-unavailable") return { status: reply.status };
+  if (reply?.status !== "ok" || !validFormSnapshot(reply.snapshot)
+    || typeof reply.label !== "string" || !reply.label || reply.label.length > 120) return { status: "error" };
+  const { fields, skipped } = reply.snapshot;
+  if (!fields.length) return { status: "empty-form", skipped };
+  const capturedAt = new Date();
+  const heading = label => label.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim();
+  const indent = value => "  " + value
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u0084\u0086-\u009f\u202a-\u202e\u2066-\u2069]/g, "�")
+    .replace(/\r\n|[\n\r\u0085\u2028\u2029]/g, "\n  ");
+  const lines = ["Pre-submission copy", `Captured ${capturedAt.toISOString()}`, `Form — ${heading(reply.label)}`];
+  if (skipped) lines.push(`Skipped ${skipped} unreadable, oversized, or over-limit fields.`);
+  for (const { label, value } of fields) lines.push("", heading(label), indent(displayValue(value)));
+  const filename = `form-helper-pre-submission-${capturedAt.toISOString().replace(/[:.]/g, "-")}.txt`;
+  return { status: "ok", text: lines.join("\n") + "\n", filename, rules };
+}
+
 export function setupFormDifferences(send, context) {
   const controls = document.querySelector("#form-controls");
   const find = document.querySelector("#form-find");
@@ -180,6 +226,7 @@ export function setupFormDifferences(send, context) {
   const checkpointForm = document.querySelector("#form-checkpoint");
   const checkpointName = document.querySelector("#form-checkpoint-name");
   const baseline = document.querySelector("#form-baseline");
+  const targetSelect = document.querySelector("#form-comparison-target");
   const remove = document.querySelector("#form-delete");
   const compare = document.querySelector("#form-compare");
   const openDetailed = document.querySelector("#form-open-detailed");
@@ -187,12 +234,29 @@ export function setupFormDifferences(send, context) {
   const counts = document.querySelector("#form-counts");
   const results = document.querySelector("#form-results");
   const status = document.querySelector("#form-status");
+  const saveCopy = document.querySelector("#form-save-copy");
+  const copyPreview = document.querySelector("#form-copy-preview");
+  const copyText = document.querySelector("#form-copy-text");
+  const copyDownload = document.querySelector("#form-copy-download");
+  const copyCancel = document.querySelector("#form-copy-cancel");
   let view = null;
   let selected = "";
   let source = "";
+  let target = "";
   let open = false;
   let version = 0;
   let busy = false;
+  let copyRequest = 0;
+  let copyDraft;
+
+  function clearCopy(restoreFocus = false) {
+    copyRequest++;
+    copyDraft = undefined;
+    copyPreview.hidden = true;
+    copyText.textContent = "";
+    copyDownload.disabled = false;
+    if (restoreFocus) saveCopy.focus();
+  }
 
   function option(value, label) {
     const item = document.createElement("option");
@@ -211,6 +275,13 @@ export function setupFormDifferences(send, context) {
     row.append(cell);
   }
 
+  function selectedComparison() {
+    const session = view?.session;
+    const comparison = session?.formId === selected ? session.comparison : null;
+    return comparison && (comparison.sourceId ?? "") === source && (comparison.targetId ?? "") === target
+      ? comparison : null;
+  }
+
   function render() {
     const session = view?.session?.formId === selected ? view.session : null;
     const forms = view?.forms ?? [];
@@ -218,14 +289,23 @@ export function setupFormDifferences(send, context) {
     form.disabled = !forms.length;
     form.replaceChildren(option("", "Choose a form"), ...forms.map(item => option(item.id, item.label)));
     form.value = selected;
+    saveCopy.disabled = !selected || !view?.documentId;
     initial.disabled = !selected || !!session;
     reset.disabled = !session;
     checkpointForm.hidden = !session;
-    baseline.disabled = compare.disabled = !session;
-    if (!session?.checkpoints.some(item => item.id === source)) source = "";
-    baseline.replaceChildren(option("", "Initial snapshot"), ...(session?.checkpoints ?? []).map(item =>
-      option(item.id, `${item.name} (${new Date(item.createdAt).toLocaleString()})`)));
+    baseline.disabled = targetSelect.disabled = !session;
+    const checkpoints = session?.checkpoints ?? [];
+    if (!checkpoints.some(item => item.id === source)) source = "";
+    if (!checkpoints.some(item => item.id === target)) target = "";
+    const checkpointOptions = () => checkpoints.map(item =>
+      option(item.id, `${item.name} (${new Date(item.createdAt).toLocaleString()})`));
+    baseline.replaceChildren(option("", "Initial snapshot"), ...checkpointOptions());
+    targetSelect.replaceChildren(option("", "Current form"), ...checkpointOptions());
     baseline.value = source;
+    targetSelect.value = target;
+    const sameCheckpoint = !!source && source === target;
+    compare.disabled = !session || sameCheckpoint;
+    compare.textContent = target ? "Compare snapshots" : "Compare current form";
     remove.disabled = !source;
     summary.textContent = !view?.documentId ? "Connect to a page to capture a form."
       : !forms.length ? "No standard HTML forms found. Use Find forms to check again."
@@ -234,29 +314,33 @@ export function setupFormDifferences(send, context) {
       : view?.session ? "Capturing this form replaces the other form’s session on this page."
       : "Capture an initial snapshot to start.";
 
-    const comparison = session?.comparison;
-    const current = comparison && (comparison.sourceId ?? "") === source ? comparison : null;
+    const current = selectedComparison();
     openDetailed.disabled = !current;
     results.replaceChildren();
-    counts.textContent = "";
+    counts.textContent = sameCheckpoint ? messages["same-checkpoint"] : "";
     if (!current) return;
     const { changes, unavailable, previousSkipped, currentSkipped } = current;
+    const skipped = target ? `${previousSkipped} from, ${currentSkipped} to`
+      : `${previousSkipped} previous, ${currentSkipped} current`;
     counts.textContent = `${changes.length} changed ${changes.length === 1 ? "field" : "fields"}`
       + (unavailable.length ? ` · ${unavailable.length} not compared` : "")
-      + (previousSkipped || currentSkipped ? ` · Skipped in reads: ${previousSkipped} previous, ${currentSkipped} current` : "");
+      + (previousSkipped || currentSkipped ? ` · Skipped during capture: ${skipped}` : "");
     for (const change of changes) {
       const item = document.createElement("li");
       const label = document.createElement("strong");
       label.textContent = `${change.label} · ${change.status}`;
       const values = document.createElement("div");
       values.className = "form-comparison-values";
-      addValue(values, "Previous", change.before);
-      addValue(values, "Current", change.after);
-      const navigate = document.createElement("button");
-      navigate.type = "button";
-      navigate.textContent = "Locate Field";
-      navigate.addEventListener("click", () => update("navigate", { fieldId: change.id, comparisonId: current.id }));
-      item.append(label, values, navigate);
+      addValue(values, target ? "From" : "Previous", change.before);
+      addValue(values, target ? "To" : "Current", change.after);
+      item.append(label, values);
+      if (!target) {
+        const navigate = document.createElement("button");
+        navigate.type = "button";
+        navigate.textContent = "Locate Field";
+        navigate.addEventListener("click", () => update("navigate", { fieldId: change.id, comparisonId: current.id }));
+        item.append(navigate);
+      }
       results.append(item);
     }
     for (const entry of unavailable) {
@@ -268,8 +352,9 @@ export function setupFormDifferences(send, context) {
 
   function clearPage() {
     version++;
+    clearCopy();
     view = null;
-    selected = source = "";
+    selected = source = target = "";
     checkpointName.value = "";
     status.textContent = "";
     render();
@@ -285,10 +370,13 @@ export function setupFormDifferences(send, context) {
       status.textContent = "Could not load the form session.";
       return;
     }
+    if (view?.documentId !== reply.documentId || view?.recordId !== reply.recordId
+      || !reply.forms.some(item => item.id === selected)) clearCopy();
     view = reply;
     if (!reply.forms.some(item => item.id === selected)) {
       selected = reply.session?.formId ?? (reply.forms.length === 1 ? reply.forms[0].id : "");
       source = reply.session?.comparison?.sourceId ?? "";
+      target = reply.session?.comparison?.targetId ?? "";
     }
     render();
   }
@@ -308,32 +396,85 @@ export function setupFormDifferences(send, context) {
 
   find.addEventListener("click", refresh);
   form.addEventListener("change", () => {
+    clearCopy();
     selected = form.value;
-    source = "";
+    source = target = "";
     checkpointName.value = "";
     status.textContent = "";
     render();
   });
   initial.addEventListener("click", () => update("initial"));
-  reset.addEventListener("click", () => update("reset"));
+  reset.addEventListener("click", () => {
+    clearCopy();
+    update("reset");
+  });
   checkpointForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (await update("checkpoint", { name: checkpointName.value })) checkpointName.value = "";
   });
   baseline.addEventListener("change", () => { source = baseline.value; render(); });
+  targetSelect.addEventListener("change", () => { target = targetSelect.value; render(); });
   remove.addEventListener("click", () => update("delete", { checkpointId: source }));
-  compare.addEventListener("click", () => update("compare", { checkpointId: source || null }));
+  compare.addEventListener("click", () => update("compare", { checkpointId: source || null, targetId: target || null }));
   openDetailed.addEventListener("click", () => {
-    const comparison = view?.session?.comparison;
-    if (comparison && (comparison.sourceId ?? "") === source) {
-      update("open-detailed", { checkpointId: source || null, comparisonId: comparison.id });
+    const comparison = selectedComparison();
+    if (comparison) update("open-detailed", { checkpointId: source || null, targetId: target || null, comparisonId: comparison.id });
+  });
+  saveCopy.addEventListener("click", async () => {
+    if (!view?.documentId || !selected) return;
+    clearCopy();
+    const request = copyRequest;
+    const sourceForm = { ...context(), documentId: view.documentId, formId: selected, recordId: view.recordId };
+    status.textContent = "";
+    const reply = await send({ type: "capture-form-copy", ...sourceForm });
+    if (request !== copyRequest) return;
+    if (reply.status !== "ok") {
+      status.textContent = reply.skipped
+        ? `No eligible values captured. Skipped ${reply.skipped} unreadable, oversized, or over-limit fields.`
+        : messages[reply.status] ?? "Could not capture a form copy.";
+      return;
+    }
+    copyDraft = { ...sourceForm, rules: reply.rules, filename: reply.filename, text: reply.text };
+    copyText.textContent = reply.text;
+    copyPreview.hidden = false;
+    copyDownload.focus();
+  });
+  copyCancel.addEventListener("click", () => clearCopy(true));
+  copyDownload.addEventListener("click", async () => {
+    if (!copyDraft) return;
+    const { text, filename, ...sourceForm } = copyDraft;
+    const request = copyRequest;
+    copyDownload.disabled = true;
+    const reply = await send({ type: "check-form-copy", ...sourceForm });
+    if (request !== copyRequest) return;
+    clearCopy(true);
+    if (reply.status !== "ok") {
+      status.textContent = "The form or privacy settings changed. Capture a fresh copy.";
+      return;
+    }
+    try {
+      const link = document.createElement("a");
+      link.download = filename;
+      link.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+      const url = link.href;
+      // Chrome reads the Blob after click dispatch.
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      link.click();
+    } catch {
+      status.textContent = "Could not start the download. Capture the form and try again.";
     }
   });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (!open || area !== "session") return;
+    if (!open) return;
+    if (area === "local" && Object.hasOwn(changes, EXCLUSIONS_KEY)) clearCopy();
+    if (area !== "session") return;
     const tabId = context().tabId;
     const page = changes[PAGE_PREFIX + tabId];
-    if (Object.hasOwn(changes, FORM_PREFIX + tabId) || page?.oldValue?.documentId !== page?.newValue?.documentId) refresh();
+    const pageChanged = page?.oldValue?.documentId !== page?.newValue?.documentId;
+    const record = changes[RECORD_PREFIX + tabId];
+    const recordChanged = record?.oldValue?.id !== record?.newValue?.id;
+    if (pageChanged || recordChanged) clearCopy();
+    if (Object.hasOwn(changes, FORM_PREFIX + tabId) || pageChanged || recordChanged) refresh();
   });
   function setOpen(value) {
     if (open === value) return;

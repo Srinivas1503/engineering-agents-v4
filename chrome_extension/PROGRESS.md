@@ -1,5 +1,19 @@
 # Form Helper progress
 
+## Version 1.3.0 development
+
+| Phase | Result |
+| --- | --- |
+| 20 · Quick Actions switch | The persisted preference now appears in the panel header. Mocked checks covered the default, setting validation, and clearing stored data. |
+| 21 · Shared hover feedback | Hover outlines ease over 150 ms. Mocked checks covered the first hover, target changes, reduced motion, drag tracking, and Escape cleanup. |
+| 22 · Reference capture feedback | The active button displays Capturing… through candidate review. Mocked checks covered rerendering, focus restoration, apply, cancellation, profile changes, failures, and disconnects. |
+| 23 · Checkpoint comparisons | Added ordered comparison of saved snapshots to both views. Mocked checks covered both directions, identical and unavailable values, deleted checkpoints, replaced forms, earlier session records, and live comparisons. |
+| 24 · Pre-submission form copies | Added a transient preview and explicit text download. Mocked checks covered reading without a checkpoint, skipped values, exclusion checks before value access, exact preview serialization, and rejection of stale tab, document, form, record, and exclusion contexts. |
+
+**Integration and security review.** Passed 130 syntax, wiring, mocked behavior, and authorization checks. Reviewed the runtime changes for read-only capture, local processing, unchanged permissions, and temporary extension storage. Verified the copy uses the existing field exclusions, omits fallback field identifiers and form URLs, and uses plain text and a generic filename. The browser-managed download is outside extension storage.
+
+**Release pending.** Native Chrome checks did not run in this environment. Follow the [v1.3.0 acceptance checks](README.md#v130-acceptance-checks) for actual rendering, download behavior and file persistence, Chrome lifecycle and upgrade, and normal site submission. The manifest remains at 1.2.0 pending acceptance.
+
 ## Version 1.2.0 release
 
 Released in the project on 2026-12-11. The release approver reported that all required native Chrome acceptance tests passed. This release preparation did not rerun those browser tests. The manifest declares v1.2.0, and the preceding [readiness review](#v120-final-release-readiness-review) remains the record of the build before approval.

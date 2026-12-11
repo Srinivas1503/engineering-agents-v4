@@ -274,3 +274,7 @@ Functional review and mocked regressions are recorded in [Phase 19 integration r
 **Complete on 2026-12-11.** The release approver reported that the required native Chrome acceptance tests passed. The manifest now declares v1.2.0. The [release record](PROGRESS.md#version-120-release) separates that report from the final automated results. The [readiness matrix](PROGRESS.md#v120-final-release-readiness-review) preserves the evidence and outstanding checks as recorded before approval.
 
 For future changes, rerun the affected cases in the [native Chrome checklist](README.md#final-manual-acceptance-checklist) and the automated regression checks. Record the browser version, URL scheme and observed results of each new run.
+
+## v1.3.0 implementation plan
+
+[ENHANCEMENTS_V3.md](ENHANCEMENTS_V3.md) defines Phases 20–24. Move the Quick Actions setting into the header, smooth shared hover feedback, and show active reference capture. Extend Differences to compare saved checkpoints and download an explicitly reviewed pre-submission copy. Follow implementation with regression and security review. Native Chrome acceptance gates the version bump.

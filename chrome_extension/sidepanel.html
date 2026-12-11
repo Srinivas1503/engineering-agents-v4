@@ -34,6 +34,11 @@
       <button id="new-record" type="button" disabled>New Record</button>
     </div>
     <p id="page-status" role="status">Checking page access…</p>
+    <label class="quick-actions-setting">
+      <input id="quick-actions-enabled" type="checkbox" role="switch" aria-describedby="quick-actions-status" disabled>
+      Quick Actions
+    </label>
+    <p id="quick-actions-status" role="status"></p>
     <p id="record-status" role="status"></p>
     <button id="confirm-record-profile" type="button" hidden>Confirm reference profile</button>
   </header>
@@ -225,19 +230,32 @@
           <div class="reference-actions">
             <button id="form-initial" type="button" disabled>Capture initial snapshot</button>
             <button id="form-reset" type="button" disabled>Reset form session</button>
+            <button id="form-save-copy" type="button" disabled>Save form copy</button>
           </div>
+          <fieldset id="form-copy-preview" hidden>
+            <legend>Pre-submission copy</legend>
+            <pre id="form-copy-text" tabindex="0" aria-label="Form copy contents"></pre>
+            <div class="reference-actions">
+              <button id="form-copy-download" type="button">Download text file</button>
+              <button id="form-copy-cancel" type="button">Cancel</button>
+            </div>
+          </fieldset>
           <form id="form-checkpoint" hidden>
             <label for="form-checkpoint-name">Checkpoint name</label>
             <input id="form-checkpoint-name" autocomplete="off" spellcheck="false">
             <button type="submit">Create checkpoint</button>
           </form>
           <div class="reference-actions">
-            <label for="form-baseline">Compare against</label>
+            <label for="form-baseline">From</label>
             <select id="form-baseline" disabled><option value="">Initial snapshot</option></select>
           </div>
           <div class="reference-actions">
+            <label for="form-comparison-target">To</label>
+            <select id="form-comparison-target" disabled><option value="">Current form</option></select>
+          </div>
+          <div class="reference-actions">
             <button id="form-compare" type="button" disabled>Compare current form</button>
-            <button id="form-delete" type="button" disabled>Delete selected checkpoint</button>
+            <button id="form-delete" type="button" disabled>Delete From checkpoint</button>
           </div>
           <p id="form-counts" aria-live="polite"></p>
           <button id="form-open-detailed" type="button" disabled>Open Detailed Comparison</button>
@@ -249,7 +267,6 @@
     <details class="privacy-settings">
       <summary>Privacy settings</summary>
       <div class="privacy-content">
-        <label><input id="quick-actions-enabled" type="checkbox" disabled> Show quick actions for page selections</label>
         <form id="exclusions-form">
           <label for="exclusions">Additional field exclusions</label>
           <p id="exclusions-hint">Enter one exact field name or ID per line. Settings apply across pages.</p>

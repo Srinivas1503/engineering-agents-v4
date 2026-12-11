@@ -62,6 +62,7 @@ const exclusionsInput = document.querySelector("#exclusions");
 const saveButton = document.querySelector("#save-exclusions");
 const clearButton = document.querySelector("#clear-data");
 const quickActionsToggle = document.querySelector("#quick-actions-enabled");
+const quickActionsStatus = document.querySelector("#quick-actions-status");
 let quickActionsSaving = false;
 let quickActionsRequest = 0;
 const windowId = (await chrome.windows.getCurrent()).id;
@@ -252,7 +253,11 @@ async function refreshQuickActions() {
   if (quickActionsSaving) return;
   const request = ++quickActionsRequest;
   const reply = await send({ type: "read-quick-actions" });
-  if (request !== quickActionsRequest || reply.status !== "ok") return;
+  if (request !== quickActionsRequest) return;
+  if (reply.status !== "ok") {
+    quickActionsStatus.textContent = "Could not load the Quick Actions preference.";
+    return;
+  }
   quickActionsToggle.checked = reply.enabled;
   quickActionsToggle.disabled = false;
 }
@@ -263,7 +268,7 @@ quickActionsToggle.addEventListener("change", async () => {
   quickActionsToggle.disabled = true;
   const reply = await send({ type: "save-quick-actions", enabled: quickActionsToggle.checked });
   quickActionsSaving = false;
-  settingsStatus.textContent = reply.status === "ok" ? "Quick Actions preference saved." : "Could not save the Quick Actions preference.";
+  quickActionsStatus.textContent = reply.status === "ok" ? "" : "Could not save the Quick Actions preference.";
   await refreshQuickActions();
 });
 

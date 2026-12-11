@@ -6,6 +6,8 @@ Form Helper is a read-only Chrome extension for working with webpages and online
 
 Form Helper v1.2.0 is the current release. The release approver reported that the required native Chrome acceptance tests passed. [v1.2.0 release notes and test results](PROGRESS.md#version-120-release)
 
+The v1.3.0 development build includes a Quick Actions switch, smoother capture feedback, checkpoint-to-checkpoint comparisons, and downloadable pre-submission copies. [v1.3.0 acceptance checks](#v130-acceptance-checks)
+
 - Scroll Map was removed, leaving four primary sections. The shared selection engine supports clicks and rectangular regions. Calculator can capture multiple values from a region and lets users deselect individual entries.
 - References offers Personal and Blank Profile templates and direct field capture with review before replacing an existing value.
 - Verification offers automatic suggestions, manual mapping, saved mapping reuse, Verify All, and a reference-aware overview with coverage, outcomes, and filters.
@@ -30,7 +32,7 @@ On each page you want to inspect, click the pinned icon and choose **Connect to 
 
 Use the theme menu in the panel header to choose **System**, **Light**, or **Dark**. System follows your device’s appearance, including changes while the panel is open. Form Helper remembers your choice on this device.
 
-The header and four feature buttons stay visible while you scroll the content. Open **Privacy settings** below the active feature to manage field exclusions, turn off **Show quick actions for page selections**, or clear stored data. The Quick Actions setting persists on this device. Clearing stored data restores Quick Actions to its default on setting, returns the theme to System, and clears the remembered feature and calculator operation.
+The header and four feature buttons stay visible while you scroll the content. Use the **Quick Actions** switch in the header to show or hide the toolbar for page selections. Open **Privacy settings** below the active feature to manage exclusions or clear stored data. The Quick Actions setting persists on this device. Clearing stored data restores Quick Actions to its default on setting, returns the theme to System, and clears the remembered feature and calculator operation.
 
 ## Close and reopen Form Helper
 
@@ -49,7 +51,7 @@ Click an icon, or press Tab to enter the toolbar and Enter or Space on an action
 1. Open the fictional fixture as described in [Run the local test](#run-the-local-test). Highlight a price before connecting and confirm there is no toolbar. Connect, highlight the price again, and click **Add to Calculator**. Verify it adds one number. Drag over a price and release just outside its text element. Check placement near the bottom and right edges after zooming or narrowing the viewport.
 2. Select `0042` in the **Reference** input. Press Tab and use the keyboard to activate **Save as Reference**. Confirm References stages the exact string. Highlight it again, use **Verify Against Reference**, and check the checklist. Select the value again, click **Copy**, and paste into an empty fictional field. If the panel shows the clipboard failure message, repeat using Chrome's ordinary Copy command.
 3. Check dismissal on Escape, a click elsewhere, clearing the highlight, scrolling, changing tabs, and reloading. Follow **Jump to the fictional order** and check that the hash navigation closes the toolbar and requires a new connection. Reconnect, highlight a value, and start **Select Numbers**. Drag a rectangle and confirm only the selection boundary appears, including immediately after release. Repeat and cancel with Escape, then make a fresh native selection.
-4. Try the sensitive fixtures and add `internal-note` to the privacy exclusions. Confirm those selections cannot open the toolbar. Toggle **Show quick actions for page selections** off and on. Verify the three right-click actions still work when it is off and a second tab requires its own connection. Reopen the panel or restart Chrome to check persistence.
+4. Try the sensitive fixtures and add `internal-note` to the privacy exclusions. Confirm those selections cannot open the toolbar. Toggle **Quick Actions** off and on. Verify the three right-click actions still work when it is off and a second tab requires its own connection. Reopen the panel or restart Chrome to check persistence.
 5. Inspect the toolbar host in DevTools. The shadow tree should contain only action controls, with no copied text, saved values or results. Temporarily add a page-wide `div::before` rule in DevTools and confirm it does not add content to the toolbar. Check the toolbar alongside each panel theme. With the toolbar off or dismissed, tab between fields, follow the fixture link, and submit the order normally.
 
 ## Locate Field and New Record
@@ -105,7 +107,7 @@ Click **Currency labels** and check that CAD 25 and USD 40 remain distinct. Clic
 
 To create a profile, type a name, choose **Personal Profile** or **Blank Profile**, then click **Create profile**. Personal Profile starts with 13 empty fields, including the independent name fields and the PIN / ZIP Code field. You can edit or remove any field and add custom fields. Existing profiles keep their own fields.
 
-For direct capture, connect to the fixture and click **Capture** beside the intended reference field. Click a single value or drag around several. Choose a candidate when prompted. The preview identifies the profile and field and displays the full chosen value. Use **Replace value** to confirm an overwrite or **Cancel capture** to keep the existing value. Changes stay in the working profile until you click **Save on this device**.
+For direct capture, connect to the fixture and click **Capture** beside the intended reference field. The button shows **Capturing…** while selection and review are active. Click a single value or drag around several. Choose a candidate when prompted. The preview identifies the profile and field and displays the full chosen value. Use **Replace value** to confirm an overwrite or **Cancel capture** to keep the existing value. Changes stay in the working profile until you click **Save on this device**.
 
 For Phase 14, capture `0042` from the fixture’s Reference input. Drag around both Reference inputs and find `0042` and `0081` among the choices. Cancel an overwrite, then confirm it and check that the leading zeros remain. Start another capture and switch profiles, switch tabs, or edit the target from a second panel before confirming. The stale capture should close without applying. Verify that editing a captured reference invalidates the corresponding verification result. Try capturing an excluded field and confirm it yields no candidate.
 
@@ -169,7 +171,7 @@ Each tab and document keeps its own temporary highlight checklist, form results,
 
 #### Side panel and checkpoint checks
 
-1. Connect to `test-page.html` and open **Form Differences**. Choose **Order form** and click **Capture initial snapshot**. Enter a name and choose **Create checkpoint**. Confirm the checkpoint name and timestamp appear in **Compare against**.
+1. Connect to `test-page.html` and open **Form Differences**. Choose **Order form** and click **Capture initial snapshot**. Enter a name and choose **Create checkpoint**. Confirm the checkpoint name and timestamp appear in both **From** and **To**.
 2. Click **Load comparison changes** after capturing the initial snapshot, or edit **Notes**, **Quantity**, **Customer name**, and the gift checkbox manually. Change the delivery dropdown, order tags and receipt radio group. Select **Initial snapshot** and click **Compare current form**. Check the previous and current values, state labels, and total. Confirm a radio group counts as one field. Click **Locate Field** and confirm Chrome scrolls without changing the value. Compare again with **No delivery charge** selected and expect **Modified**. Choose **Choose a method** and expect **Cleared**. Select a valid delivery method before the submission check.
 3. Create a second checkpoint, make another edit, and compare against the new checkpoint. Only edits since that checkpoint should appear. Delete it, then try **Reset form session**. Both actions should remove the corresponding comparison data.
 4. Take a snapshot, click **Replace first Reference field** in the fixture’s **Form and field replacement** section, and compare. The old and new controls should appear as unpaired. Then click **Replace order form** at the same URL. The old form snapshot should become unavailable.
@@ -177,6 +179,23 @@ Each tab and document keeps its own temporary highlight checklist, form results,
 6. Open the fixture in two tabs and capture each tab separately. Reload or navigate one tab and confirm only that tab loses its session. Submit the fictional order locally with Form Helper enabled and disabled and confirm the same form behavior.
 
 Form Differences checks standard HTML forms in the connected main document. When several forms are present, select the target explicitly. Each tab retains one form session, and taking an initial snapshot of another form replaces it. Comparisons run on demand. Replaced, removed or newly added controls without the same identity appear separately from the changed-field count. Unreadable or oversized values are skipped. Hidden fields may be unavailable for navigation. Each session supports up to ten checkpoints. The detailed page reuses the temporary snapshots through the source form session and clears expired views when checked.
+
+#### Compare saved checkpoints
+
+Select a checkpoint in **From** and a different one in **To**, then choose **Compare snapshots**. The order determines the direction of the changes. You can also use **Initial snapshot** in **From**. **Open Detailed Comparison** shows the names and available capture times for both sources. Choose **Current form** in **To** to compare live values and use **Locate Field**. To remove a checkpoint, choose it in **From** and select **Delete From checkpoint**.
+
+#### Save a pre-submission copy
+
+In **Differences**, select the connected form and choose **Save form copy**. Review the timestamp and field values, then choose **Download text file**. Use the website's Submit button when ready. The copy records eligible values at capture time and includes a count if values were unreadable or over the capture limits. Chrome saves the file to its configured download location. Manage the downloaded file yourself, since **Clear stored data** only clears extension data.
+
+### v1.3.0 acceptance checks
+
+Use fictional data. Record the Chrome version, fixture URL scheme, and observed results in `PROGRESS.md`.
+
+1. Toggle **Quick Actions** with the keyboard in one window and check the setting in another. Verify the right-click actions with the switch off, then check persistence after restart and the default after **Clear stored data**.
+2. In Calculator and References, move quickly across different elements, drag a region, and press Escape. Verify that hover eases, the rectangle follows the pointer, and ordinary interaction resumes immediately. Repeat with reduced motion enabled. In References, check **Capturing…** in Light, Dark, and System themes, including candidate review, profile changes, cancellation, and applying a value.
+3. Create two checkpoints with different values. Compare them in both directions, confirm an identical pair of values is unchanged, and open the detailed tab. Delete either selected checkpoint in separate trials and verify the result expires. Repeat with **Current form** to verify **Locate Field**. Run the existing form comparison checks and verify that sessions stay isolated in two tabs.
+4. Save a copy before creating any checkpoint. Test an empty field, leading zeros, multiline text, a checkbox, and an oversized value. Confirm the exact preview is downloaded and that credentials, files and user-excluded controls are absent. Cancel a preview, then try replacing the form, changing an exclusion, switching tabs, and starting a new record with a preview open. Verify stale copies cannot download. Submit the fixture normally, restart Chrome, and reopen the saved text file.
 
 ### Phase 8 panel and theme checks
 
