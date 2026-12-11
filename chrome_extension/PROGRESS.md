@@ -208,3 +208,26 @@ Release sign-off is blocked on native Chrome acceptance. The original five modul
 Reran the integrated suite and expanded coverage for mixed standard form controls. **628 assertions passed** using the actual extension code with mocked Chrome APIs and fictional DOM data. The additional integration checks exercised number, textarea, checkbox, radio and dropdown values through the content script and worker, including compare against checkpoint, deletion and reset. The suite also checked all five modules, all three capture actions and excluded-field value reads, theme and panel state, storage lifetimes and isolation, worker replacement, map cleanup, and static markup and source constraints. The manifest and dependency footprint are unchanged.
 
 Native Chrome was not tested in this review. The [final manual acceptance checklist](README.md#final-manual-acceptance-checklist) covers unpacked installation, real capture and clipboard handling, actual layout and keyboard use, OS theme changes, native close and toolbar reopening across windows and versions, worker and browser lifecycles, existing saved data, exclusions, and equivalent fixture submission with the extension enabled and disabled. Record the browser version, environment and result before release sign-off.
+
+## v1.2.0 planning review
+
+Planning completed on 2026-12-11. Reviewed AGENTS.md, REQUIREMENTS.md, ENHANCEMENTS.md, ENHANCEMENTS_V2.md, the existing PLAN.md and PROGRESS.md, and README.md. Inspected the v1.1.0 manifest, worker, content script, storage, native side panel, feature modules and fictional fixture. The [v1.2.0 implementation plan](PLAN.md#v120-implementation-plan) records the phase order, reuse points, acceptance checks and specification decisions. The [v1.1.0 release entry](#version-110-release) retains its separate acceptance record.
+
+| Phase | Status | Evidence to record when implemented |
+| --- | --- | --- |
+| 11 · Remove Scroll Map | Planned | Four modules, legacy panel choice fallback, removal of map wiring and tracking, and regressions for native panel and menus. |
+| 12 · Shared Selection Engine | Planned | Click and rectangle capture, ordered eligible results, duplicate handling, cancellation, cleanup and normal webpage interaction. |
+| 13 · Calculator Improvements | Planned | Batch number capture, operand selection and order, mixed-currency handling, compatibility with legacy entries and all existing operations. |
+| 14 · Reference Profile Improvements | Planned | Personal and Blank templates, capture candidate choice, overwrite confirmation, stale-target rejection, profile persistence and invalidation. |
+| 15 · Verification Mapping and Bulk Verification | Planned | Suggested and confirmed mappings, ambiguity handling, metadata-only saved templates, latest-value verification, counts, filters and stale results. |
+| 16 · Detailed Form Differences Page | Planned | Baseline and checkpoint rendering, changed/all filters, themes and temporary source-scoped access and expiry. |
+| 17 · Quick Actions Toolbar | Planned | Connected-page activation, four actions, clipboard and positioning, sensitive-source rejection and teardown. |
+| 18 · Locate Field and New Record | Planned | Read-only navigation and highlighting, reset isolation, shared calculator clearing, retained saves and next-record profile confirmation. |
+| 19 · Integration and Regression Testing | Planned | Fictional fixture coverage, automated and native Chrome results, storage and permissions audit, and the v1.2.0 release acceptance record. |
+
+### Planning findings and verification status
+
+- The current extension still implements Scroll Map. Its viewed coverage is document-local memory, and its remembered panel section is a separate session preference. Phase 11 will remove the feature and fall back to Calculator for the old choice.
+- The current calculator is shared across tabs and discards currency markers. The plan preserves that list scope, treats old markers as unspecified and discloses shared clearing in **New Record**. Page-specific records stay scoped to the invoking document. The invoking tab requires profile confirmation before its next verification, even if the page is reloaded before confirmation.
+- The form reader already supplies document-local field IDs, labels and live values. Persistent mappings will use separately validated form and field descriptors. The current sensitive keyword rules include PIN, so postal aliases need an explicit privacy regression. Bulk field results will avoid consuming the existing highlight-checklist capacity.
+- **Actual evidence.** Static planning review only. No application code, fixture or README changes were made. No automated application tests or native Chrome checks ran for v1.2.0. All implementation phases and browser acceptance remain pending.

@@ -70,3 +70,24 @@
 - Perform regression checks after every enhancement.
 - All existing project directory restrictions remain applicable.
 - All Git operations will be performed manually by the user.
+
+## Functional Enhancement Development — v1.2.0
+
+- Read REQUIREMENTS.md, ENHANCEMENTS.md and ENHANCEMENTS_V2.md before implementing changes.
+- ENHANCEMENTS_V2.md takes precedence where requirements explicitly conflict.
+- Scroll Map is no longer part of the product and must not be reintroduced.
+- Preserve all remaining stable functionality and existing stored data.
+- Reuse a single selection engine across Calculator, References and Verification.
+- Do not introduce AI, external services, dependencies or unnecessary abstractions.
+- Treat automatic field mappings as suggestions until appropriately confirmed.
+- Never report ambiguous, missing or unverified information as matched.
+- Preserve the read-only nature of the extension.
+- Apply privacy and sensitive field exclusions across every data capture mechanism.
+- Keep development restricted to the current project directory.
+- Implement only the requested phase.
+- Avoid unrelated refactoring.
+- Update PLAN.md, PROGRESS.md and README.md where relevant.
+- Preserve historical development records.
+- Perform regression checks after every phase.
+- Clearly distinguish actual test results from pending manual tests.
+- Do not execute Git commands. All Git operations are performed by the user.
