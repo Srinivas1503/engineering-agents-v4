@@ -24,6 +24,13 @@
     return Boolean(masking && masking !== "none");
   }
 
+  function hasMaskedAncestor(element) {
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      if (isMasked(parent)) return true;
+    }
+    return false;
+  }
+
   // Read label metadata without looking at field values or file contents.
   function labelText(element) {
     if (element.matches(ignoredLabelSelector)) return "";
@@ -51,22 +58,31 @@
     return labels;
   }
 
+  function fieldsetLegend(field) {
+    return field.closest("fieldset")?.querySelector(":scope > legend");
+  }
+
+  function normalizedFieldLabel(text) {
+    return text.replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
+      .replace(/([a-z\d])([A-Z])/g, "$1 $2")
+      .replace(/[^\p{L}\p{N}]+/gu, " ");
+  }
+
   function isExcludedField(field, excludedIdentifiers) {
     if (!field?.matches(fieldSelector)) return true;
     if (field.matches("input") && !inputTypes.has(field.type)) return true;
     if (fieldIdentifiers(field).some(id => excludedIdentifiers.has(id))) return true;
-    if (isMasked(field)) return true;
+    if (isMasked(field) || hasMaskedAncestor(field)) return true;
 
     const autocomplete = (field.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/);
     if (autocomplete.some(token => token.startsWith("cc-")
       || ["username", "current-password", "new-password", "one-time-code"].includes(token))) return true;
 
+    const legend = fieldsetLegend(field);
+    if (legend && sensitiveWords.test(normalizedFieldLabel(labelText(legend)))) return true;
     const metadata = ["id", "name", "placeholder", "title"].map(attribute => field.getAttribute(attribute) || "");
     metadata.push(...fieldLabels(field));
-    const normalized = metadata.map(text => text
-      .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
-      .replace(/([a-z\d])([A-Z])/g, "$1 $2")
-      .replace(/[^\p{L}\p{N}]+/gu, " "));
+    const normalized = metadata.map(normalizedFieldLabel);
     const postal = autocomplete.includes("postal-code")
       || normalized.some(text => /\b(?:postal code|zip code|postcode|pin zip code)\b/i.test(text));
     const pin = normalized.some(text => /\bpin\d*\b/i.test(text));
@@ -81,6 +97,20 @@
 
   function selectionField(source) {
     return source.field ?? source.node?.parentElement?.closest("label")?.control ?? null;
+  }
+
+  function selectionElement(source) {
+    return source.field ?? source.node.parentElement;
+  }
+
+  function eligibleHighlight(source, field, exclusions) {
+    const element = selectionElement(source);
+    if (!element?.isConnected || element.getRootNode() !== document
+      || element.closest("[hidden], [data-form-helper-ui], " + editableSelector)
+      || getComputedStyle(element).visibility !== "visible"
+      || element.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) return false;
+    if (source.field) return !isExcludedField(field, exclusions);
+    return !(field && isExcludedField(field, exclusions)) && !isMasked(element) && !hasMaskedAncestor(element);
   }
 
   function selectionSource(target) {
@@ -110,7 +140,7 @@
     context = {
       target, source, field, url: location.href, time: performance.now(),
       identifiers: field ? fieldIdentifiers(field) : [],
-      excluded: (field && isExcludedField(field, noCustomExclusions)) || isMasked(source.node?.parentElement)
+      excluded: !eligibleHighlight(source, field, noCustomExclusions)
     };
   }
 
@@ -128,9 +158,9 @@
     const exclusions = new Set(identifiers);
     const field = selectionField(source);
     if (field !== observed.field) return { result: "unknown" };
-    if (observed.excluded || observed.identifiers.some(id => exclusions.has(id))) return { result: "excluded" };
+    if (observed.excluded || observed.identifiers.some(id => exclusions.has(id))
+      || !eligibleHighlight(source, field, exclusions)) return { result: "excluded" };
     if (source.field) {
-      if (isExcludedField(field, exclusions)) return { result: "excluded" };
       if (document.activeElement !== field || !Number.isInteger(source.start) || !Number.isInteger(source.end)
         || source.end <= source.start || source.start !== observed.source.start
         || source.end !== observed.source.end) return { result: "unknown" };
@@ -139,8 +169,6 @@
 
     if (source.node !== observed.source.node || source.start !== observed.source.start
       || source.end !== observed.source.end) return { result: "unknown" };
-    const element = source.node.parentElement;
-    if (isMasked(element) || (field && isExcludedField(field, exclusions))) return { result: "excluded" };
     return selectionReply("page-text", source, maxLength, includeHints, field);
   }
 
@@ -198,35 +226,18 @@
       host = undefined;
     }
 
-    function sourceElement({ field, node }) {
-      return field ?? node.parentElement;
-    }
-
-    function eligible(source, control, rules) {
-      const element = sourceElement(source);
-      if (!element?.isConnected || element.getRootNode() !== document
-        || element.closest("[hidden], [data-form-helper-ui], " + editableSelector)
-        || getComputedStyle(element).visibility !== "visible"
-        || element.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false
-        || (control && isExcludedField(control, rules))) return false;
-      for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
-        if (isMasked(ancestor)) return false;
-      }
-      return true;
-    }
-
     function currentSelection(record, rules, maxLength, includeHints) {
       if (document.hidden || connectedUrl !== location.href || stopSelection || !host?.isConnected) {
         return { result: "unknown" };
       }
       const { source, control, identifiers, text } = record;
-      const current = selectionSource(sourceElement(source));
+      const current = selectionSource(selectionElement(source));
       if (!current || current.field !== source.field || current.node !== source.node
         || current.start !== source.start || current.end !== source.end || selectionField(current) !== control
         || (source.field && document.activeElement !== source.field && document.activeElement !== host)) {
         return { result: "unknown" };
       }
-      if (identifiers.some(id => rules.has(id)) || !eligible(current, control, rules)) return { result: "excluded" };
+      if (identifiers.some(id => rules.has(id)) || !eligibleHighlight(current, control, rules)) return { result: "excluded" };
       const type = current.field ? "field" : "page-text";
       const fits = text.length <= maxLength;
       const value = selectionReply(type, current, textLimit, includeHints && fits, control);
@@ -254,7 +265,7 @@
       const source = highlightedSource(target) ?? highlightedSource(startTarget);
       if (!source) return;
       const control = selectionField(source);
-      if ((source.field && source.field !== document.activeElement) || !eligible(source, control, exclusions)) return;
+      if ((source.field && source.field !== document.activeElement) || !eligibleHighlight(source, control, exclusions)) return;
       const { text } = selectionReply(source.field ? "field" : "page-text", source, textLimit);
       if (!text?.trim()) return;
       const box = source.field ? source.field.getBoundingClientRect()
@@ -503,7 +514,7 @@
   function radioLabel(source) {
     if (source.kind !== "radio") return "";
     const [field] = source.controls;
-    const legend = field.closest("fieldset")?.querySelector("legend");
+    const legend = fieldsetLegend(field);
     return (legend && labelText(legend).trim().slice(0, 120)) || field.name?.slice(0, 120) || "";
   }
 
@@ -579,14 +590,22 @@
     const detect = message.type === "detect-fields";
     if (message.type === "go-to-form-field") {
       if (stopSelection) return { status: "field-unavailable" };
-      const mapped = message.mapped === true ? fields.filter(item => mappingEligible(item, exclusions))
-        .map(item => ({ item, metadata: mappingMetadata(item) })) : null;
-      const match = mapped?.find(({ metadata }) => metadata.id === message.fieldId);
-      if (message.fromSaved && (!match?.metadata.locator
-        || mapped.filter(({ metadata }) => metadata.locator === match.metadata.locator).length !== 1)) {
-        return { status: "field-unavailable" };
+      let source;
+      if (message.mapped === true && message.fromSaved === true) {
+        // A reused mapping also needs a unique saved locator in the current form.
+        const mapped = fields.filter(item => mappingEligible(item, exclusions))
+          .map(item => ({ item, metadata: mappingMetadata(item) }));
+        const match = mapped.find(({ metadata }) => metadata.id === message.fieldId);
+        if (!match?.metadata.locator
+          || mapped.filter(({ metadata }) => metadata.locator === match.metadata.locator).length !== 1) {
+          return { status: "field-unavailable" };
+        }
+        source = match.item;
+      } else {
+        source = fields.find(item => message.mapped === true
+          ? mappingEligible(item, exclusions) && mappingMetadata(item).id === message.fieldId
+          : item.id === message.fieldId);
       }
-      const source = mapped ? match?.item : fields.find(item => item.id === message.fieldId);
       if (!source?.id || excluded(source)) return { status: "field-unavailable" };
       const field = source.controls.find(visibleField);
       if (!field) return { status: "field-unavailable" };
@@ -624,7 +643,7 @@
       snapshot.fields.push(record);
     }
     const context = detect ? templateContext(form) : null;
-    const uniqueContext = context && forms.filter(item => templateContext(item) === context).length === 1;
+    const uniqueContext = context && !forms.some(item => item !== form && templateContext(item) === context);
     return { status: "ok", snapshot, ...(detect && { templateContext: uniqueContext ? context : null }) };
   }
 
@@ -696,7 +715,7 @@
     const ignored = `script, style, template, noscript, iframe, object, embed, svg, [hidden], [data-form-helper-ui], ${editableSelector}`;
     const range = document.createRange();
     const mappingControls = new Map();
-    const selectedIds = new Set();
+    const selectedSources = new Set();
     if (mappingFormId) {
       const form = Array.from(document.forms).find(item => formId(item) === mappingFormId);
       if (!form?.isConnected) return { candidates, limited };
@@ -756,16 +775,16 @@
     }
 
     function collectField(field, clip) {
-      if (![...field.getClientRects()].some(rect => intersect(rect, clip)) || excluded(field)) return;
+      if (![...field.getClientRects()].some(rect => intersect(rect, clip))) return;
       if (mappingFormId) {
         const source = mappingControls.get(field);
-        if (!source) return;
+        if (!source || selectedSources.has(source)) return;
         const { id } = mappingMetadata(source);
-        if (selectedIds.has(id)) return;
-        selectedIds.add(id);
+        selectedSources.add(source);
         add({ kind: "mapping-field", id, label: radioLabel(source) || fieldLabel(source.controls[0], "Form field") });
         return;
       }
+      if (excluded(field)) return;
       if (field.type === "radio" && !elementIds.has(field)) elementId(field);
       let value = readFormValue({ controls: [field], kind: field.type });
       if (value === null) return;
@@ -818,6 +837,15 @@
     }
 
     if (!root || !area) return { candidates, limited };
+    if (mappingFormId && region) {
+      for (const field of mappingControls.keys()) {
+        if (full) break;
+        if (!root.contains(field)) continue;
+        const clip = selectedClip(field);
+        if (clip) collectField(field, clip);
+      }
+      return { candidates, limited };
+    }
     if (root.matches(fieldSelector)) {
       const clip = selectedClip(root);
       if (clip) collectField(root, clip);

@@ -4,7 +4,12 @@ Form Helper is a read-only Chrome extension for working with webpages and online
 
 ## Development status
 
-The current build has four sections. The v1.1.0 release was approved after manual Chrome acceptance. Current development and regression results are recorded in [PROGRESS.md](PROGRESS.md#phase-18-acceptance).
+Form Helper v1.2.0 is the current release. The release approver reported that the required native Chrome acceptance tests passed. [v1.2.0 release notes and test results](PROGRESS.md#version-120-release)
+
+- Scroll Map was removed, leaving four primary sections. The shared selection engine supports clicks and rectangular regions. Calculator can capture multiple values from a region and lets users deselect individual entries.
+- References offers Personal and Blank Profile templates and direct field capture with review before replacing an existing value.
+- Verification offers automatic suggestions, manual mapping, saved mapping reuse, Verify All, and a reference-aware overview with coverage, outcomes, and filters.
+- Form Differences can open a detailed side-by-side comparison. Quick Actions provides capture, verification, and Copy beside eligible highlights. Locate Field highlights a mapped or compared control, and New Record resets the current workflow with confirmation.
 
 - Modern side panel with a compact connection indicator, readable results, and independently scrollable feature content.
 - Light, Dark, and System themes, with the selected theme remembered on the device.
@@ -140,7 +145,7 @@ To test manual and saved mappings in Chrome, confirm two controls against one fi
 3. Test the **All**, **Mapped**, **Unmapped**, and **Mismatched** filters. Confirm that filtering leaves the overview counts unchanged. Change the webpage Province to `Other State` and click **Refresh fields**. The current value should change while the earlier actual value stays in the result. Click **Verify again** for Province and check that only its result reruns.
 4. Edit one nonempty reference and refresh the view. Its mapping should remain available and its result should be unverified until rerun. Remove a mapping, blank a reference, replace a mapped form field, and switch profiles or tabs in separate trials. Confirm that the old results from those associations do not carry over.
 5. Reuse saved mappings with a second fictional profile, then run **Verify All**. Try the case and whitespace options, and confirm the results use the current profile and new settings. Test **Order form** checkbox and choice controls with explicit references. A checkbox compares as `true` or `false`, a single choice by its option value, and multiple choices as an ordered JSON array such as `["receipt","fragile"]`.
-6. With a saved template loaded, use DevTools on the fictional fixture to duplicate an eligible mapped control with the same identifiers and labels. Refresh or verify again and check that the saved association becomes unresolved. For **Delivery**, changing the selection should retain the mapping, while editing an option label or reassigning option codes should invalidate it. An oversized input should remain visible as unavailable and yield **Not verified** when checked.
+6. Save and reuse a confirmed Province mapping. Click **Add or remove duplicate Province**, then refresh or verify again. Check that the saved association becomes unresolved. Remove the duplicate before continuing. For **Delivery**, changing the selection should retain the mapping, while editing an option label or reassigning option codes should invalidate it. An oversized input should remain visible as unavailable and yield **Not verified** when checked.
 
 #### Highlight verification checklist
 
@@ -165,7 +170,7 @@ Each tab and document keeps its own temporary highlight checklist, form results,
 #### Side panel and checkpoint checks
 
 1. Connect to `test-page.html` and open **Form Differences**. Choose **Order form** and click **Capture initial snapshot**. Enter a name and choose **Create checkpoint**. Confirm the checkpoint name and timestamp appear in **Compare against**.
-2. Add text to **Notes**, change **Quantity**, clear **Customer name**, and change the gift checkbox, delivery dropdown, order tags and receipt radio group. Select **Initial snapshot** and click **Compare current form**. Check the previous and current values, state labels, and total. Confirm a radio group counts as one field. Click **Go to field** and confirm Chrome scrolls without changing the value. Compare again with **No delivery charge** selected and expect **Modified**. Choose **Choose a method** and expect **Cleared**. Select a valid delivery method before the submission check.
+2. Click **Load comparison changes** after capturing the initial snapshot, or edit **Notes**, **Quantity**, **Customer name**, and the gift checkbox manually. Change the delivery dropdown, order tags and receipt radio group. Select **Initial snapshot** and click **Compare current form**. Check the previous and current values, state labels, and total. Confirm a radio group counts as one field. Click **Locate Field** and confirm Chrome scrolls without changing the value. Compare again with **No delivery charge** selected and expect **Modified**. Choose **Choose a method** and expect **Cleared**. Select a valid delivery method before the submission check.
 3. Create a second checkpoint, make another edit, and compare against the new checkpoint. Only edits since that checkpoint should appear. Delete it, then try **Reset form session**. Both actions should remove the corresponding comparison data.
 4. Take a snapshot, click **Replace first Reference field** in the fixture’s **Form and field replacement** section, and compare. The old and new controls should appear as unpaired. Then click **Replace order form** at the same URL. The old form snapshot should become unavailable.
 5. Select **Secondary form**, capture it, edit its fictional note and the simulated sensitive fields, and compare. Only the eligible note should appear. Repeat on the Order form after adding `internal_note` in **Additional field exclusions**. Changing the membership of the exclusion list clears existing form sessions. Saving an unchanged list keeps them.
@@ -190,7 +195,7 @@ Form Differences checks standard HTML forms in the connected main document. When
 
 ## Final manual acceptance checklist
 
-The required manual Chrome acceptance checks passed for 1.1.0, as reported by the release approver. Use this updated four-section checklist for current regression runs. Record the Chrome version, target URL scheme and result for each check, and use fictional data. See the [release record](PROGRESS.md#version-110-release).
+Use this checklist for future native regression runs. The release approver reported that the required v1.2.0 checks passed. For a new run, record the Chrome version, target URL scheme and result for each check, and use fictional data. Include a version with the panel close API and the fallback on a supported version without it. [v1.2.0 acceptance record](PROGRESS.md#version-120-release)
 
 - Load the extension unpacked, open all four sections, and confirm that the three context-menu actions appear for eligible selections. Check a restricted Chrome page and the local fixture.
 - Run the [Phase 8 panel and theme checks](#phase-8-panel-and-theme-checks), including keyboard focus, narrow and wide widths, independent content scrolling, opening Privacy settings, and changing the OS theme while the panel is open.
@@ -199,6 +204,8 @@ The required manual Chrome acceptance checks passed for 1.1.0, as reported by th
 - Run the [Reference profile checks](#reference-profile-checks), including explicit persistence, deletion, and a real browser restart.
 - Run the [Verification checks](#verification-checks), including ambiguous labels, manual choice, and invalidation across two tabs.
 - Run the [Form Differences checks](#form-differences-checks), including checkpoints, replacement at the same URL, and identical fictional form submission with the extension enabled and disabled.
+- Run the [shared selection checks](#phase-12-shared-selection-checks), [Quick Actions checks](#quick-actions-checks), and [workflow checks](#workflow-checks). In a single connected tab, capture the repeated prices by rectangle, deselect one, and capture a customer code into a Personal Profile field. Verify a confirmed mapping, open a detailed comparison, and locate a changed field. Start **New Record** and check that only the invoking tab’s working data and the shared calculator clear.
+- In **Mapping examples**, use **Hide or show Province** to test an unavailable mapped field and **Add or remove duplicate Province** to test ambiguous saved reuse. Use **Customer codes** to test choosing between multiple reference candidates while preserving leading zeros.
 - Try all three capture actions on fictional sensitive and user-excluded controls when Chrome offers the actions. Confirm no value is added. Compare a form snapshot to check the same exclusions.
 - Stop or let the worker become idle, then use the connected page again. Confirm temporary data survives worker suspension, clears after a full Chrome restart, and stays isolated across tabs and reloads. Confirm **Clear stored data** also removes explicitly saved profiles and exclusions.
 - If a connected tab stops responding, retry its page action after it recovers. Confirm the calculator still works in another tab and the original checkpoint is available after the tab responds again.
@@ -208,11 +215,12 @@ The required manual Chrome acceptance checks passed for 1.1.0, as reported by th
 1. Reload the unpacked extension from `chrome://extensions`. Reload the fixture tab, then reopen Form Helper from its toolbar icon and connect.
 2. Confirm exactly four feature buttons appear. Tab through them and check the layout in Light, Dark and System at narrow and wide panel widths.
 3. With the panel closed, open the extension service worker console and run `await chrome.storage.session.set({ panelSection: "scroll-map", calculatorOperation: "average" })` to simulate a legacy choice. Open the panel and expect Calculator with Average selected. In the console, run `await chrome.storage.session.get("panelSection")` and confirm the stored value is `calculator`. Choose Form Differences, then close and reopen to verify the new choice restores.
-4. Run the four feature checks above, including all three context menus, **Go to field**, sensitive and custom exclusions, and local form submission. Check native close and toolbar reopen.
+4. Run the four feature checks above, including all three context menus, **Locate Field**, sensitive and custom exclusions, and local form submission. Check native close and toolbar reopen.
+5. In a test installation of v1.1.0, save a fictional reference profile, a theme, and a field exclusion. Update the existing installation and verify that the saved profile and its leading zeros, the theme, and the exclusion are still present. Keep this upgrade check separate from the simulated legacy navigation check above.
 
 ### Phase 12 shared selection checks
 
-Phase 12 has no capture button. To exercise the engine against fictional data, follow [Run the local test](#run-the-local-test), then inspect the Form Helper side panel in Chrome DevTools. Run this in the **side panel’s** console:
+Use **Select Numbers** and the capture action beside a reference field for the end-user workflow. To inspect raw engine results with fictional data, follow [Run the local test](#run-the-local-test), then open Chrome DevTools for the Form Helper side panel. Run this in the **side panel’s** console:
 
 ```js
 {
@@ -251,11 +259,11 @@ The extension works locally. It uses `chrome.storage.session` for working profil
 
 ## Known limitations
 
-- Capture needs a connected main document and a selection Chrome and the page can both verify. Browser-internal pages and selections spanning several DOM text nodes are unsupported. Some controls, including native number inputs, may not expose selection positions. Use manual entry when a selection is unavailable.
-- Sensitive-field detection is best-effort and uses field types, identifiers, labels, autocomplete hints, and CSS text masking. A site can render sensitive data as ordinary text or use a custom control the extension cannot identify.
+- Capture needs a connected main document. The native context menu and Quick Actions support highlights within a single DOM text node. Use the shared element or rectangle picker for content spread across nodes. Some controls, including native number inputs, may not expose native text selection positions.
+- Sensitive-field detection is best-effort and uses field types, identifiers, labels, fieldset captions, autocomplete hints, and CSS text masking. A site can render sensitive data as ordinary text or use a custom control the extension cannot identify. The local fixture includes a fictional one-time-code group whose individual inputs have neutral names.
 - Page capture and form comparison are scoped to the connected main document. Chrome restricts access to internal pages and local files without file URL permission.
 - On Chrome versions without the programmatic close API, the header close button is unavailable. Use Chrome’s native close control, then reopen Form Helper from its toolbar icon.
-- See the [release record](PROGRESS.md#version-110-release) for acceptance status and the [review results](PROGRESS.md#final-release-readiness-review) for automated evidence.
+- See the [v1.2.0 release record](PROGRESS.md#version-120-release) for automated evidence and the manual acceptance result.
 
 ## Project files
 
@@ -267,6 +275,7 @@ The extension works locally. It uses `chrome.storage.session` for working profil
 | `features/calculator.js` | Number parsing, arithmetic, calculator controls and result copying. |
 | `features/references.js` | Profile and field management, capture assignment and explicit saves. |
 | `features/verification.js` | Field identification, value comparison and checklist controls. |
+| `features/field-mapping.js` | Form mapping suggestions, confirmed associations, saved reuse and bulk verification. |
 | `features/form-differences.js` | Snapshot and checkpoint management, comparison, and form differences controls. |
 | `comparison.html`, `comparison.css`, `comparison.js` | Detailed comparison tab and filters. |
 | `theme.css` | Shared theme tokens for the panel and comparison tab. |

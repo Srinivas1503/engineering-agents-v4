@@ -1,8 +1,23 @@
 # Form Helper progress
 
+## Version 1.2.0 release
+
+Released in the project on 2026-12-11. The release approver reported that all required native Chrome acceptance tests passed. This release preparation did not rerun those browser tests. The manifest declares v1.2.0, and the preceding [readiness review](#v120-final-release-readiness-review) remains the record of the build before approval.
+
+- **Four primary sections.** Removed Scroll Map, including its interface, runtime code and fixture controls. A legacy choice of that section falls back to Calculator.
+- **Shared selection and Calculator.** One engine supports click and rectangular capture with cancellation and sensitive-field exclusions. Calculator collects multiple numbers from a region and calculates with the entries the user keeps selected.
+- **References.** Personal and Blank Profile templates support optional and custom fields. Direct field capture supports candidate selection and confirmation before overwriting an existing value.
+- **Verification.** Automatic mappings remain suggestions until confirmed. Users can map fields manually, save and reuse confirmed associations, and run **Verify All** on the current form. The reference-aware overview shows coverage, expected and actual values, outcomes, explanations, and filters.
+- **Form Differences.** The detailed page shows previous and current values side by side, with checkpoint information and changed-only and all-fields views.
+- **Workflow.** The Quick Actions Toolbar offers Calculator, reference capture, verification and Copy. **Locate Field** scrolls to an associated control and briefly outlines it. **New Record** clears the shared calculator and the invoking tab’s working data after confirmation, keeps saved profiles and mappings, and requires profile confirmation before verification.
+
+**Release checks.** Reran 701 mocked regression, integration, fixture and static assertions against the v1.2.0 manifest. All passed. All 10 JavaScript files, the fixture script and the manifest parsed successfully. The runtime comparison against the reviewed build found only the manifest version change. Chrome permissions and the minimum supported version are unchanged. The earlier readiness review separately recorded 10 compatibility checks with representative v1.1.0 storage.
+
+Known limits remain. Sensitive-field detection is best-effort, and capture is limited to explicitly connected main documents and supported controls. Native highlights for the context menu and Quick Actions are limited to one text node. Clipboard access and the programmatic panel close control depend on Chrome. Saved mapping reuse requires stable, unique form and field identifiers. [Known limitations and regression checklist](README.md#known-limitations)
+
 ## Version 1.1.0 release
 
-The release approver reported that the required manual Chrome acceptance tests passed and approved the enhancement release on 2026-12-11. This entry records the current status. Earlier entries retain the status at the time of each review.
+The release approver reported that the required manual Chrome acceptance tests passed and approved the enhancement release on 2026-12-11. This entry and the earlier reviews retain the status recorded at the time.
 
 - Added a modern side panel interface with independently scrollable content and compact, keyboard-accessible feature navigation.
 - Added Light, Dark, and System themes with a saved preference, and Privacy settings that start collapsed.
@@ -223,7 +238,7 @@ Planning completed on 2026-12-11. Reviewed AGENTS.md, REQUIREMENTS.md, ENHANCEME
 | 16 · Detailed Form Differences Page | Implemented | Baseline and checkpoint rendering, changed/all filters, themes and temporary source-scoped access and expiry. |
 | 17 · Quick Actions Toolbar | Implemented, native Chrome checks pending | Connected-page activation, four actions, privacy toggle, source revalidation and teardown. |
 | 18 · Locate Field and New Record | Implemented, native Chrome checks pending | Read-only field highlighting, tab-scoped reset, shared calculator clearing, and next-record profile confirmation. |
-| 19 · Integration and Regression Testing | Planned | Fictional fixture coverage, automated and native Chrome results, storage and permissions audit, and the v1.2.0 release acceptance record. |
+| 19 · Integration and Regression Testing | Functional review complete, native Chrome acceptance pending | Fictional fixture, mocked integration and regression results, and storage and permissions audit. |
 
 ### Findings at the planning checkpoint
 
@@ -408,3 +423,67 @@ New Record now clears the invoking panel’s unsubmitted calculator input while 
 - **Passed 27 new mocked assertions** covering disappearing fields and outline cleanup, calculator editor reset, a missing reset acknowledgment, Form Differences reset, and verification gating across tab replacement.
 - **Passed 614 existing mocked regression assertions**, including all 67 Phase 18 acceptance checks. Parsed all 10 JavaScript files, the fixture script, and the Manifest V3 manifest. Extension permissions are unchanged.
 - **Native Chrome checks pending.** Use the [workflow checks](README.md#workflow-checks) for live outline placement and cleanup, focus and submission behavior, detailed-view source activation, and profile confirmation and reset across two tabs and a reload.
+
+### Phase 19 integration review
+
+Reviewed the four-module build against ENHANCEMENTS_V2.md on 2026-12-11. The native selection menu and Quick Actions now share the same eligibility check. Native capture rechecks the field or text when an action is requested and rejects hidden and extension-owned sources. Sensitive-field checks now recognize a masked ancestor even when the field overrides its inherited CSS mask. This applies to selections, form detection, snapshots, and locating fields. The original Form Differences behavior for ordinary, visually hidden standard controls is preserved.
+
+The fictional fixture now includes repeatable controls for hiding a mapped field, adding and removing a duplicate, and preparing populated, cleared, and modified comparison values. It also includes multiple reference candidates, a hidden input, and a masked ancestor case. The fixture retains its native local GET submission and same-URL field and form replacement controls.
+
+**Executed checks**
+
+| Area | Result |
+| --- | --- |
+| Existing functional regression suites | **641 assertions passed.** Covered all four modules, shared click and rectangle capture, calculator operations and deselection, profile templates and capture, mapping and reuse, bulk verification, detailed comparison, Quick Actions, Locate Field, and New Record. |
+| Phase 19 mocked integration checks | **28 assertions passed.** Covered native and Quick Actions eligibility, masks across capture and form-read paths, full storage clearing after workflow resets, and side panel close and theme behavior. |
+| Phase 19 fixture and static checks | **18 assertions passed.** Executed fixture button handlers against mocked DOM elements and audited the four feature sections, manifest permissions, submission markup, and absence of Scroll Map runtime code, external network calls, or added dependencies. |
+| Syntax | All 10 JavaScript files, the local fixture script, and the Manifest V3 manifest parsed. |
+
+**Pending native Chrome acceptance.** No browser-based tests ran in this review. Run the [final manual acceptance checklist](README.md#final-manual-acceptance-checklist) to verify native selection and clipboard behavior, Light/Dark/System and panel close/reopen, worker suspension and full browser restart, cross-tab reset and isolation, and normal form submission. Record the Chrome version, URL scheme and observed results. The manifest remains at v1.1.0 pending v1.2.0 acceptance.
+
+### Phase 19 security, privacy and performance review
+
+Reviewed on 2026-12-11. The shared field exclusion check now recognizes explicit credential captions on enclosing fieldsets. For example, the fictional one-time-code inputs in the fixture are excluded even though their own names and labels describe only individual digits. Native menus, Quick Actions, shared selection and form reads all use that policy. Quick Actions also rejects invalid tab IDs and non-string document IDs at the worker boundary.
+
+Manual mapping rectangles now inspect the selected form’s eligible controls directly and compute each selected source’s metadata once. Locating a manually confirmed field stops at the matching control. Locating a reused mapping still checks all eligible controls for duplicate saved locators. Template context detection stops when it finds another form with the same context. These changes reduce repeated DOM work; no native timing benchmark was run.
+
+The review covered extension-owned text rendering, Quick Actions’ controls-only DOM, trusted local storage, saved mapping identifiers, temporary comparison authorization, stale verification results and ambiguous suggestions, New Record scope, and listener teardown. No background polling, external requests, dependencies, or browser permissions were added.
+
+- **Passed 15 new mocked assertions** for grouped credential exclusion, checks before reading values, document and tab sender validation, and scoped mapping scans.
+- **Passed 687 existing regression, mocked integration, fixture and static assertions.** Parsed all 10 JavaScript files, the fixture script, and the Manifest V3 manifest.
+- **Known limits.** Sensitive-field identification remains best-effort. Ordinary webpage text or custom controls can carry sensitive information without identifying metadata. Changing exclusions blocks future capture but does not erase past calculator entries, checklist history, or saved profiles. Saved mapping digests are local identifiers, not an anonymization mechanism.
+- **Native Chrome checks pending.** Test the fixture’s one-time-code group through all capture paths, then check selection cancellation and form submission, document and tab isolation, clipboard behavior, and persistence across worker suspension and browser restart. Follow the [manual acceptance checklist](README.md#final-manual-acceptance-checklist).
+
+## v1.2.0 final release-readiness review
+
+Reviewed on 2026-12-11. **Release approval is pending mandatory native Chrome acceptance.** The current build implements the v1.2.0 feature set. The final source, storage, and mocked behavior review identified no new release-blocking defect. No application code changed during this final review. The manifest still declares v1.1.0, and the earlier v1.1.0 approval remains separate.
+
+ENHANCEMENTS_V2.md supersedes the original Scroll Map requirement and the corresponding five-section navigation. The runtime contains no Scroll Map module, interface, messages, permissions, listeners, or fixture controls. Historical notes and the obsolete-navigation compatibility check remain.
+
+### Acceptance matrix
+
+| ENHANCEMENTS_V2.md §15 criterion | Evidence and remaining verification |
+| --- | --- |
+| Scroll Map fully removed | Source and manifest audit passed. Mocked legacy navigation falls back to Calculator and preserves the operation. Confirm the four sections after a native upgrade. |
+| Click and rectangular selection | Shared engine covers pointer gestures, live values, cancellation and teardown in mocks. Verify native pointer behavior, clipping, and ordinary page actions in Chrome. |
+| Multiple calculator values and deselection | Capture parsing, repeat handling, inclusion, operand order and all seven operations passed mocked checks. Verify actual capture, editing and clipboard paste. |
+| Personal and Blank Profile templates | Template fields, empty defaults, optional fields, custom fields and compatibility passed mocked checks. Exercise both templates in Chrome. |
+| Reference values populated from the page | Mocked checks cover click and rectangle capture, candidate choice, replacement confirmation and literal leading zeros. Verify selection and overwrite confirmation in Chrome. |
+| Suggested and manual mappings | Mocked checks cover normalized label suggestions, ambiguity, explicit confirmation and metadata-only selection. Verify the mapping workflow on the fixture. |
+| Confirmed mappings saved and reused | Mocked checks cover minimal identifiers, scoped reuse, cross-profile reuse, duplicate targets and deletion. Verify persistence and reuse across a Chrome restart. |
+| Verify All | Mocked checks cover current values, confirmed associations, missing and empty values, and reference confirmation on a new record. Verify the live form workflow in Chrome. |
+| Mapping coverage and outcomes | Mocked checks cover expected and actual values, outcome counts, explanations and filters. Verify legibility and updates in the native panel. |
+| Dedicated Form Differences page | Mocked checks cover side-by-side comparison, checkpoints, changed/all views, source binding and expiry. Verify native tab creation, responsive layout and invalidation after source changes. |
+| Quick Actions Toolbar | Mocked checks cover explicit connection, exclusions, isolated controls, action routing, viewport placement and teardown. Verify native selection preservation, clipboard, and placement at zoomed edges. |
+| Locate Field | Mocked checks cover source identity, missing fields, scrolling, outline cleanup and activation of the source tab from the detailed view. Verify on live controls without changing focus or values. |
+| New Record | Mocked checks cover confirmation, shared calculator clearing, tab-specific resets, retained settings and saves, and the active-profile gate across navigation. Verify in two Chrome tabs and after a worker restart. |
+| Remaining original functionality | Reviewed Calculator, References, the highlight checklist, Form Differences, native menus, exclusions, and existing storage behavior. Mocked regressions passed. Verify normal form submission with the extension enabled and disabled. |
+| Existing themes and side panel | Mocked checks cover theme settings, panel close behavior and restoration. Verify Light, Dark and System rendering, keyboard and panel resizing, native closure and reopening, and the fallback. |
+| Local, read-only and efficient processing | Source audit found unchanged permissions, no external requests or dependencies, and no page-value writes or submission hooks in the runtime. Capture work is scoped and bounded. Native non-interference and responsiveness are still to be observed. |
+| Required acceptance tests complete | **Pending.** No native Chrome acceptance test ran for this review. The prior approval was for v1.1.0. |
+
+### Executed tests and known limitations
+
+- **Passed 711 assertions** in this review, including 701 rerun mocked regression, integration, fixture and static assertions and 10 compatibility assertions with representative earlier storage records. All 10 JavaScript files, the fixture script, and the Manifest V3 manifest parsed successfully. The compatibility checks are simulations of stored records.
+- Sensitive detection is best-effort. Capture is scoped to connected main documents and has size and visibility limits. Native highlights for the context menu and Quick Actions are limited to one text node, and clipboard behavior depends on Chrome and the document. Saved mapping reuse requires unique, stable context and field identifiers.
+- The next gate is the [native Chrome acceptance checklist](README.md#final-manual-acceptance-checklist). Record the browser versions, URL schemes, upgrade and persistence behavior, native selection and submission results, and any defects. Keep release approval and the version bump pending until the mandatory checks pass.

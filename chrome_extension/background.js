@@ -46,8 +46,8 @@ chrome.runtime.onInstalled.addListener(() => {
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.type === "quick-action") {
-    if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id)
-      || !sender.documentId || typeof sender.url !== "string"
+    if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id) || sender.tab.id < 0
+      || typeof sender.documentId !== "string" || !sender.documentId || typeof sender.url !== "string"
       || !Number.isSafeInteger(message.id) || message.id < 1
       || !(selectionActions.has(message.action) || message.action === "copy")) return;
     enqueue(() => handleQuickAction(message, sender)).then(respond, () => respond({ status: "error" }));
