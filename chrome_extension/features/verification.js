@@ -3,10 +3,10 @@ import {
   getReferenceState, referenceText, setPage
 } from "../storage.js";
 
-const pendingReasons = new Set(["ambiguous", "choose-field", "no-fields"]);
+const pendingReasons = new Set(["ambiguous", "choose-field", "no-fields", "suggested-field"]);
 const defaultChecklist = { entries: [], ignoreCase: false, normalizeWhitespace: false };
 
-function fieldKey(name) {
+export function fieldKey(name) {
   return name.replace(/([A-Z])([A-Z][a-z])/g, "$1 $2").replace(/([a-z\d])([A-Z])/g, "$1 $2")
     .replace(/[_\s-]+/g, " ").trim().toLowerCase();
 }
@@ -56,7 +56,9 @@ export async function addVerification(page, actual, hints) {
     id: crypto.randomUUID(), profileId: profile?.id ?? null, fieldId: null, fieldName: null,
     actual, expected: null, status: "not-verified", reason, position: null
   };
-  if (candidates.length === 1) entry = setComparison(entry, candidates[0], checklist);
+  if (candidates.length === 1 && candidates[0].value.trim()) {
+    entry = { ...entry, reason: "suggested-field", suggestedFieldId: candidates[0].id };
+  }
   return { result: "verification-added", verification: { ...checklist, entries: [...checklist.entries, entry] } };
 }
 
@@ -66,7 +68,8 @@ export async function getVerificationView(page) {
   const canCompare = profile && checklist.entries.some(item => item.profileId === profile.id && pendingReasons.has(item.reason));
   return {
     documentId: page?.documentId ?? null,
-    profile: profile ? { id: profile.id, name: profile.name, fields: canCompare ? profile.fields.map(({ id, name }) => ({ id, name })) : [] } : null,
+    profile: profile ? { id: profile.id, name: profile.name,
+      fields: canCompare ? profile.fields.map(({ id, name, value }) => ({ id, name, empty: !value.trim() })) : [] } : null,
     ...checklist
   };
 }
@@ -88,7 +91,7 @@ export async function updateVerification(page, { action, tabId, documentId, id, 
     } else {
       const profile = await activeReference();
       const field = profile?.fields.find(item => item.id === fieldId);
-      if (!pendingReasons.has(entry.reason) || profile?.id !== entry.profileId || !field) return "cannot-compare";
+      if (!pendingReasons.has(entry.reason) || profile?.id !== entry.profileId || !field?.value.trim()) return "cannot-compare";
       checklist.entries = current.entries.map(item => item.id === id ? setComparison(item, field, current) : item);
     }
   } else {
@@ -98,18 +101,28 @@ export async function updateVerification(page, { action, tabId, documentId, id, 
   return "ok";
 }
 
-const statusLabels = { matched: "Matched", mismatched: "Mismatched", "not-verified": "Not verified" };
+export const statusLabels = { matched: "Matched", mismatched: "Mismatched", "not-verified": "Not verified" };
 const explanations = {
-  exact: "The selected value exactly matches the reference.",
+  exact: "The checked value exactly matches the reference.",
   normalized: "The values match using the selected case or whitespace options.",
   ambiguous: "More than one reference field matches the label or name. Choose a field.",
   "choose-field": "The available label or name did not identify one reference field. Choose a field.",
+  "suggested-field": "Review the suggested reference field, then choose Compare.",
   "no-fields": "The active profile has no reference fields. Add a field to compare.",
   "no-profile": "No reference profile was active. Select a profile and verify again.",
   "profile-changed": "The active profile changed. Verify the value again.",
   "field-changed": "The reference field changed or was removed. Verify the value again.",
-  "exclusions-changed": "Field exclusions changed. Highlight the value again to verify it."
+  "exclusions-changed": "Field exclusions changed. Highlight the value again to verify it.",
+  "empty-value": "The webpage field was empty when checked.",
+  "value-unavailable": "The webpage value could not be compared.",
+  "not-confirmed": "Confirm a mapping before verifying this field.",
+  "not-run": "This mapping has no current verification result."
 };
+
+export function verificationExplanation(item) {
+  return item.reason === "different"
+    ? `The compared values differ at character ${item.position}.` : explanations[item.reason];
+}
 const errors = {
   unavailable: "The page changed or is disconnected. Connect to the current page.",
   "missing-item": "That checklist item is no longer available.",
@@ -171,11 +184,9 @@ export function setupVerification(send, context) {
       values.append(term, description);
     }
     const explanation = document.createElement("p");
-    explanation.textContent = item.reason === "different"
-      ? `The compared values differ at character ${item.position}.`
-      : item.reason === "no-fields" && profile?.fields.length
+    explanation.textContent = item.reason === "no-fields" && profile?.fields.length
         ? "No reference fields were available at capture. Choose a field to compare."
-        : explanations[item.reason];
+        : verificationExplanation(item);
     row.append(heading, values, explanation);
     if (profile?.fields.length && pendingReasons.has(item.reason) && item.profileId === profile.id) {
       const picker = document.createElement("select");
@@ -188,10 +199,12 @@ export function setupVerification(send, context) {
       for (const field of profile.fields) {
         const option = document.createElement("option");
         option.value = field.id;
-        option.textContent = field.name;
+        option.textContent = field.name + (field.empty ? " (empty)" : "");
+        option.disabled = field.empty;
         picker.append(option);
       }
-      if (profile.fields.some(field => field.id === selectedField)) picker.value = selectedField;
+      const initial = selectedField ?? item.suggestedFieldId;
+      if (profile.fields.some(field => field.id === initial && !field.empty)) picker.value = initial;
       const compare = document.createElement("button");
       compare.type = "button";
       compare.textContent = "Compare";

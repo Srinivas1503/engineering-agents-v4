@@ -11,6 +11,8 @@ export const CALCULATOR_KEY = "calculatorEntries";
 export const CALCULATOR_LIMIT = 100;
 export const REFERENCES_KEY = "referenceState";
 export const SAVED_PROFILES_KEY = "savedReferenceProfiles";
+export const SAVED_MAPPINGS_KEY = "savedFieldMappings";
+export const SAVED_MAPPING_LIMIT = 30;
 export const REFERENCE_NAME_LIMIT = 100;
 export const REFERENCE_TEXT_LIMIT = 1500;
 export const PROFILE_LIMIT = 30;
@@ -26,7 +28,7 @@ const validResults = new Set([
 ]);
 const verificationReasons = {
   exact: "matched", normalized: "matched", different: "mismatched",
-  ambiguous: "not-verified", "choose-field": "not-verified", "no-fields": "not-verified",
+  ambiguous: "not-verified", "choose-field": "not-verified", "suggested-field": "not-verified", "no-fields": "not-verified",
   "no-profile": "not-verified", "profile-changed": "not-verified", "field-changed": "not-verified",
   "exclusions-changed": "not-verified"
 };
@@ -36,6 +38,10 @@ const panelChoices = {
   [CALCULATOR_OPERATION_KEY]: new Set([
     DEFAULT_CALCULATOR_OPERATION, "average", "difference", "multiply", "divide", "percentage", "unit-price"
   ])
+};
+const mappedResultReasons = {
+  exact: "matched", normalized: "matched", different: "mismatched",
+  "empty-value": "not-verified", "value-unavailable": "not-verified"
 };
 
 export async function getPanelChoices() {
@@ -143,16 +149,33 @@ export async function saveReferenceState({ profiles, activeId }, capture, invali
   if (invalidation) {
     for (const [key, stored] of pageEntries(await chrome.storage.session.get(null))) {
       const page = normalizePage(stored);
-      if (!page?.verification?.entries.length) continue;
-      const entries = page.verification.entries.map(item => {
+      if (!page) continue;
+      const mapping = page.fieldMapping;
+      if (mapping && !invalidation.fieldId) {
+        delete page.fieldMapping;
+        updates[key] = page;
+      } else if (mapping && mapping.profileId === invalidation.profileId) {
+        const field = profiles.find(profile => profile.id === mapping.profileId)?.fields
+          .find(item => item.id === invalidation.fieldId);
+        const decisions = mapping.decisions.filter(item => item.referenceId !== invalidation.fieldId
+          || (field?.name === item.referenceName && field.value.trim()));
+        const priorResults = mapping.results ?? [];
+        const results = priorResults.filter(item => item.referenceId !== invalidation.fieldId);
+        if (decisions.length !== mapping.decisions.length || results.length !== priorResults.length) {
+          page.fieldMapping = { ...mapping, decisions, results };
+          updates[key] = page;
+        }
+      }
+      const entries = page.verification?.entries.map(item => {
         if (item.reason === "profile-changed" || item.reason === "field-changed" || item.reason === "exclusions-changed") return item;
-        if (invalidation.fieldId && (item.profileId !== invalidation.profileId || item.fieldId !== invalidation.fieldId)) return item;
+        if (invalidation.fieldId && (item.profileId !== invalidation.profileId
+          || (item.fieldId ?? item.suggestedFieldId) !== invalidation.fieldId)) return item;
         return {
           ...item, status: "not-verified", reason: invalidation.fieldId ? "field-changed" : "profile-changed",
           position: null
         };
       });
-      if (entries.some((item, index) => item !== page.verification.entries[index])) {
+      if (entries?.some((item, index) => item !== page.verification.entries[index])) {
         updates[key] = { ...page, verification: { ...page.verification, entries } };
       }
     }
@@ -173,6 +196,25 @@ export function withoutReferenceDraft({ referenceDraft, ...page }) {
 export async function saveReferenceProfiles(profiles) {
   await prepareLocalStorage();
   return chrome.storage.local.set({ [SAVED_PROFILES_KEY]: profiles });
+}
+
+export async function getSavedMappings() {
+  await prepareLocalStorage();
+  const stored = (await chrome.storage.local.get(SAVED_MAPPINGS_KEY))[SAVED_MAPPINGS_KEY];
+  if (stored === undefined) return [];
+  const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+  if (!Array.isArray(stored) || stored.length > SAVED_MAPPING_LIMIT
+    || !stored.every(item => digest(item?.key) && Array.isArray(item.fields)
+      && item.fields.length > 0 && item.fields.length <= 100
+      && item.fields.every(field => digest(field?.fieldKey) && digest(field.referenceKey))
+      && new Set(item.fields.map(field => field.fieldKey)).size === item.fields.length)
+    || new Set(stored.map(item => item.key)).size !== stored.length) throw new Error("Invalid saved mappings");
+  return stored.map(({ key, fields }) => ({ key, fields: fields.map(({ fieldKey, referenceKey }) => ({ fieldKey, referenceKey })) }));
+}
+
+export async function saveMappings(mappings) {
+  await prepareLocalStorage();
+  await chrome.storage.local.set({ [SAVED_MAPPINGS_KEY]: mappings });
 }
 
 function isIdentifier(value) {
@@ -232,7 +274,44 @@ function normalizePage(page) {
     && referenceDraft.text?.trim()) normalized.referenceDraft = { id: referenceDraft.id, text: referenceDraft.text };
   const verification = normalizeVerification(page.verification);
   if (verification) normalized.verification = verification;
+  const fieldMapping = page.fieldMapping;
+  if (isFormId(fieldMapping?.formId) && isId(fieldMapping.profileId)
+    && Array.isArray(fieldMapping.decisions) && fieldMapping.decisions.length <= 100
+    && fieldMapping.decisions.every(item => isFormId(item?.fieldId) && (item.referenceId === null
+      || (isId(item.referenceId) && referenceName(item.referenceName) === item.referenceName
+        && typeof item.referenceName === "string")))
+    && new Set(fieldMapping.decisions.map(item => item.fieldId)).size === fieldMapping.decisions.length) {
+    normalized.fieldMapping = {
+      formId: fieldMapping.formId, profileId: fieldMapping.profileId,
+      decisions: fieldMapping.decisions.map(({ fieldId, referenceId, referenceName, fromSaved }) =>
+        ({ fieldId, referenceId, referenceName, ...(referenceId && fromSaved === true && { fromSaved }) }))
+    };
+    if (Array.isArray(fieldMapping.results) && fieldMapping.results.length <= 100) {
+      const decisions = new Map(fieldMapping.decisions.map(item => [item.fieldId, item.referenceId]));
+      const ids = new Set();
+      normalized.fieldMapping.results = fieldMapping.results.filter(item => {
+        if (!validMappedResult(item) || decisions.get(item.fieldId) !== item.referenceId || ids.has(item.fieldId)) return false;
+        ids.add(item.fieldId);
+        return true;
+      }).map(({ fieldId, referenceId, expected, actual, status, reason, position, checkedAt }) =>
+        ({ fieldId, referenceId, expected, actual, status, reason, position, checkedAt }));
+    }
+  }
   return normalized;
+}
+
+function validMappedResult(item) {
+  if (!isFormId(item?.fieldId) || !isId(item.referenceId) || typeof item.expected !== "string"
+    || referenceText(item.expected) !== item.expected || !item.expected.trim()
+    || !Object.hasOwn(mappedResultReasons, item.reason) || mappedResultReasons[item.reason] !== item.status
+    || !Number.isSafeInteger(item.checkedAt) || item.checkedAt <= 0 || item.checkedAt > 8640000000000000) return false;
+  if (item.reason === "value-unavailable") return item.actual === null && item.position === null;
+  if (typeof item.actual !== "string" || referenceText(item.actual) !== item.actual) return false;
+  if (item.reason === "empty-value") return !item.actual.trim() && item.position === null;
+  if (!item.actual.trim()) return false;
+  return item.reason === "different"
+    ? Number.isInteger(item.position) && item.position > 0 && item.position <= 3 * REFERENCE_TEXT_LIMIT + 1
+    : item.position === null;
 }
 
 function normalizeVerification(verification) {
@@ -242,8 +321,9 @@ function normalizeVerification(verification) {
   if (!entries.every(validVerificationEntry) || new Set(entries.map(item => item.id)).size !== entries.length) return null;
   return {
     ignoreCase, normalizeWhitespace,
-    entries: entries.map(({ id, profileId, fieldId, fieldName, actual, expected, reason, status, position }) =>
-      ({ id, profileId, fieldId, fieldName, actual, expected, reason, status, position }))
+    entries: entries.map(({ id, profileId, fieldId, fieldName, actual, expected, reason, status, position, suggestedFieldId }) =>
+      ({ id, profileId, fieldId, fieldName, actual, expected, reason, status, position,
+        ...(reason === "suggested-field" && { suggestedFieldId }) }))
   };
 }
 
@@ -257,6 +337,7 @@ function validVerificationEntry(item) {
     && referenceText(item.expected) !== null;
   const hasNoReference = item.fieldId === null && item.fieldName === null && item.expected === null;
   if (!hasReference && !(hasNoReference && item.status === "not-verified")) return false;
+  if (item.reason === "suggested-field" && (!hasNoReference || !isId(item.suggestedFieldId))) return false;
   return item.reason === "different"
     ? Number.isInteger(item.position) && item.position > 0 && item.position <= 3 * REFERENCE_TEXT_LIMIT + 1
     : item.position === null;
@@ -277,7 +358,7 @@ export function isFormId(value) {
 const textFieldKinds = new Set(["text", "search", "email", "tel", "url", "number", "textarea"]);
 const choiceKinds = new Set(["radio", "select-one", "select-multiple"]);
 
-export function validFormSnapshot(snapshot) {
+export function validFormSnapshot(snapshot, { allowUnreadable = false } = {}) {
   if (!Array.isArray(snapshot?.fields) || snapshot.fields.length > 100 || !Number.isSafeInteger(snapshot.skipped)
     || snapshot.skipped < 0) return false;
   const fields = snapshot.fields;
@@ -285,6 +366,9 @@ export function validFormSnapshot(snapshot) {
     if (typeof field?.label !== "string" || !field.label || field.label.length > 120) return false;
     if (field.kind === "radio" ? typeof field.id !== "string" || !/^r:\d{1,16}(?:,\d{1,16}){0,29}$/.test(field.id)
       : !isFormId(field.id)) return false;
+    if (allowUnreadable && field.value === null) {
+      return textFieldKinds.has(field.kind) || choiceKinds.has(field.kind) || field.kind === "checkbox";
+    }
     if (textFieldKinds.has(field.kind)) return typeof field.value === "string" && field.value.length <= 2000;
     if (field.kind === "checkbox") return typeof field.value === "boolean";
     if (!choiceKinds.has(field.kind) || !Array.isArray(field.value)
@@ -332,12 +416,14 @@ export async function resetPageResults() {
     const page = normalizePage(stored);
     if (!page) continue;
     const next = withoutReferenceDraft(page);
+    delete next.fieldMapping;
     const entries = page.verification?.entries.map(item => {
-      return ["ambiguous", "choose-field", "no-fields"].includes(item.reason)
+      return ["ambiguous", "choose-field", "no-fields", "suggested-field"].includes(item.reason)
         ? { ...item, reason: "exclusions-changed" } : item;
     });
     if (entries) next.verification = { ...page.verification, entries };
-    if (page.result !== null || page.referenceDraft || entries?.some((item, index) => item !== page.verification.entries[index])) {
+    if (page.result !== null || page.referenceDraft || page.fieldMapping
+      || entries?.some((item, index) => item !== page.verification.entries[index])) {
       updates[key] = next;
     }
   }

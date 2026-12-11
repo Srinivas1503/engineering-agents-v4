@@ -6,11 +6,12 @@
   const editableSelector = "[contenteditable], [role='textbox']";
   const ignoredLabelSelector = "input, textarea, select, button, script, style, " + editableSelector;
   const inputTypes = new Set(["text", "search", "email", "tel", "url", "number", "checkbox", "radio"]);
-  const sensitiveWords = /\b(password|passwd|passcode|pwd|otp|totp|pin|cvc|cvv|ccv|csc|cid|one time (code|password)|(?:verification|authentication|security|2fa|mfa) code|credit card|debit card|payment card|(?:card|cc) (number|num|no|holder|name|exp|expiry|expiration|code|pin|verification value)|cardholder|cardnumber|ccnumber|ccnum|ccno|pan)\d*\b/i;
+  const sensitiveWords = /\b(password|passwd|passcode|pwd|otp|totp|cvc|cvv|ccv|csc|cid|one time (code|password)|(?:verification|authentication|security|2fa|mfa) code|credit card|debit card|payment card|(?:card|cc) (number|num|no|holder|name|exp|expiry|expiration|code|pin|verification value)|(?:security|payment|login|bank|atm|account|access|device) pin|cardholder|cardnumber|ccnumber|ccnum|ccno|pan)\d*\b/i;
   const noCustomExclusions = new Set();
   let connectedUrl;
   let context;
   const elementIds = new WeakMap();
+  const mappingIds = new WeakMap();
   let nextElementId = 0;
   let stopSelection;
 
@@ -59,10 +60,16 @@
 
     const metadata = ["id", "name", "placeholder", "title"].map(attribute => field.getAttribute(attribute) || "");
     metadata.push(...fieldLabels(field));
-    return metadata.some(text => sensitiveWords.test(text
+    const normalized = metadata.map(text => text
       .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
       .replace(/([a-z\d])([A-Z])/g, "$1 $2")
-      .replace(/[^\p{L}\p{N}]+/gu, " ")));
+      .replace(/[^\p{L}\p{N}]+/gu, " "));
+    const postal = autocomplete.includes("postal-code")
+      || normalized.some(text => /\b(?:postal code|zip code|postcode|pin zip code)\b/i.test(text));
+    const pin = normalized.some(text => /\bpin\d*\b/i.test(text));
+    const credentialContext = /\b(?:security|payment|login|bank|atm|account|access|device|card|credential|verification|authentication)\b/i;
+    return normalized.some(text => sensitiveWords.test(text))
+      || (pin && (!postal || normalized.some(text => credentialContext.test(text))));
   }
 
   function fieldIdentifiers(field) {
@@ -147,16 +154,17 @@
     return { result, text, hints: distinct.length <= 10 && distinct.every(hint => hint.length <= 100) ? distinct : [] };
   }
 
-  function elementId(element, signature = "") {
-    const existing = elementIds.get(element);
+  function elementId(element, signature = "", ids = elementIds) {
+    const existing = ids.get(element);
     if (existing?.signature === signature) return existing.id;
     const id = String(++nextElementId);
-    elementIds.set(element, { signature, id });
+    ids.set(element, { signature, id });
     return id;
   }
 
   function formId(form) {
-    return elementId(form, JSON.stringify([form.id, form.getAttribute("name"), form.getAttribute("action")]));
+    return elementId(form, JSON.stringify([form.id, form.getAttribute("name"), form.getAttribute("aria-label"),
+      form.method, form.action || form.getAttribute("action")]));
   }
 
   function formLabel(form, index) {
@@ -217,6 +225,74 @@
     return field.value;
   }
 
+  function mappingEligible(source, exclusions) {
+    return source.id && source.controls.every(control => !isExcludedField(control, exclusions)
+      && control.isConnected && control.getClientRects().length
+      && !control.closest("[hidden], [data-form-helper-ui]")
+      && getComputedStyle(control).visibility === "visible"
+      && control.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) !== false);
+  }
+
+  function radioLabel(source) {
+    if (source.kind !== "radio") return "";
+    const [field] = source.controls;
+    const legend = field.closest("fieldset")?.querySelector("legend");
+    return (legend && labelText(legend).trim().slice(0, 120)) || field.name?.slice(0, 120) || "";
+  }
+
+  function choiceDefinitions(source) {
+    const [field] = source.controls;
+    // Choice definitions are independent of which options are currently selected.
+    const controls = source.kind === "radio" ? source.controls : field.options;
+    if (!controls) return undefined;
+    if (controls.length > 300) return null;
+    const choices = Array.from(controls, option =>
+      [source.kind === "radio" ? fieldLabel(option, "") : option.label, option.getAttribute("value")]);
+    return choices.some(([label, code]) => label.length > 120 || (code?.length ?? 0) > 120) ? null : choices;
+  }
+
+  function mappingMetadata(source) {
+    const [field] = source.controls;
+    const rawName = field.getAttribute("name") || "";
+    const rawId = field.id;
+    const name = rawName.slice(0, 100);
+    const htmlId = rawId.slice(0, 100);
+    const autocomplete = (field.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/)
+      .filter(token => token && token.length <= 100).slice(0, 8);
+    const labels = source.kind === "radio" ? [radioLabel(source)] : fieldLabels(field);
+    const hints = [...new Set([...labels, rawName.length <= 100 ? name : "", rawId.length <= 100 ? htmlId : ""]
+      .map(hint => hint.trim()).filter(Boolean))];
+    const bounded = hints.length <= 10 && hints.every(hint => hint.length <= 120);
+    const locatorId = source.kind === "radio" ? "" : rawId;
+    const choices = choiceDefinitions(source);
+    const descriptor = bounded && choices !== null && (rawName.trim() || locatorId.trim())
+      && rawName.length <= 100 && locatorId.length <= 100
+      ? JSON.stringify([source.kind, rawName, locatorId, labels.map(label => label.trim()).filter(Boolean), autocomplete,
+        ...(choices === undefined ? [] : [choices])])
+      : null;
+    const metadata = { name, htmlId, autocomplete, hints: bounded ? hints : null,
+      locator: descriptor?.length <= 4000 ? descriptor : null };
+    return { ...metadata, id: elementId(field, JSON.stringify([source.id, metadata, choices]), mappingIds) };
+  }
+
+  function templateContext(form) {
+    const id = form.id;
+    const name = form.getAttribute("name") || "";
+    if ((!id.trim() && !name.trim()) || id.length > 100 || name.length > 100) return null;
+    try {
+      const page = new URL(location.href);
+      const action = new URL(form.action || location.href, page);
+      if (![page, action].every(url => ["https:", "http:", "file:"].includes(url.protocol)
+        && url.pathname.length <= 1000)) return null;
+      const label = form.getAttribute("aria-label") || "";
+      if (label.length > 120) return null;
+      return JSON.stringify([page.protocol, page.origin, page.pathname, id, name, label,
+        form.method || "get", action.protocol, action.origin, action.pathname]);
+    } catch {
+      return null;
+    }
+  }
+
   function handleFormMessage(message) {
     if (connectedUrl !== location.href) {
       disconnect();
@@ -233,6 +309,7 @@
     const exclusions = new Set(message.exclusions);
     const fields = fieldSources(form);
     const excluded = source => source.controls.some(control => isExcludedField(control, exclusions));
+    const detect = message.type === "detect-fields";
     if (message.type === "go-to-form-field") {
       const source = fields.find(item => item.id === message.fieldId);
       if (!source?.id || excluded(source)) return { status: "field-unavailable" };
@@ -245,23 +322,25 @@
     const snapshot = { fields: [], skipped: 0 };
     let size = 0;
     for (const source of fields) {
-      if (excluded(source)) continue;
+      if (detect ? !mappingEligible(source, exclusions) : excluded(source)) continue;
       if (!source.id || snapshot.fields.length >= 100) {
         snapshot.skipped++;
         continue;
       }
-      const value = readFormValue(source);
+      let value = readFormValue(source);
       if (value === null || (typeof value === "string" && value.length > 2000)
         || (Array.isArray(value) && (value.length > 30 || value.some(option => option.value.length > 2000)))) {
-        snapshot.skipped++;
-        continue;
+        if (!detect) {
+          snapshot.skipped++;
+          continue;
+        }
+        value = null;
       }
       const [field] = source.controls;
-      const legend = source.kind === "radio" && field.closest("fieldset")?.querySelector("legend");
-      const label = (legend && labelText(legend).trim().slice(0, 120))
-        || (source.kind === "radio" && field.name?.slice(0, 120))
-        || fieldLabel(field, `Field ${snapshot.fields.length + 1}`);
+      const groupLabel = radioLabel(source);
+      const label = groupLabel || fieldLabel(field, `Field ${snapshot.fields.length + 1}`);
       const record = { id: source.id, kind: source.kind, label, value };
+      if (detect) record.mapping = mappingMetadata(source);
       const length = JSON.stringify(record).length;
       if (size + length > 80000) {
         snapshot.skipped++;
@@ -270,7 +349,9 @@
       size += length;
       snapshot.fields.push(record);
     }
-    return { status: "ok", snapshot };
+    const context = detect ? templateContext(form) : null;
+    const uniqueContext = context && forms.filter(item => templateContext(item) === context).length === 1;
+    return { status: "ok", snapshot, ...(detect && { templateContext: uniqueContext ? context : null }) };
   }
 
   function intersect(a, b) {
@@ -281,7 +362,7 @@
     return box.right > box.left && box.bottom > box.top ? box : null;
   }
 
-  function selectionCandidates(root, region, exclusions, { includeFieldHint, preserveTextSpacing }) {
+  function selectionCandidates(root, region, exclusions, { includeFieldHint, preserveTextSpacing, mappingFormId }) {
     const candidates = [];
     let limited = false;
     let full = false;
@@ -294,6 +375,16 @@
       right: document.documentElement.clientWidth, bottom: document.documentElement.clientHeight };
     const ignored = `script, style, template, noscript, iframe, object, embed, svg, [hidden], [data-form-helper-ui], ${editableSelector}`;
     const range = document.createRange();
+    const mappingControls = new Map();
+    const selectedIds = new Set();
+    if (mappingFormId) {
+      const form = Array.from(document.forms).find(item => formId(item) === mappingFormId);
+      if (!form?.isConnected) return { candidates, limited };
+      for (const source of fieldSources(form)) {
+        if (!mappingEligible(source, exclusions)) continue;
+        for (const control of source.controls) mappingControls.set(control, source);
+      }
+    }
 
     function excluded(field) {
       if (!excludedFields.has(field)) excludedFields.set(field, isExcludedField(field, exclusions));
@@ -346,6 +437,15 @@
 
     function collectField(field, clip) {
       if (![...field.getClientRects()].some(rect => intersect(rect, clip)) || excluded(field)) return;
+      if (mappingFormId) {
+        const source = mappingControls.get(field);
+        if (!source) return;
+        const { id } = mappingMetadata(source);
+        if (selectedIds.has(id)) return;
+        selectedIds.add(id);
+        add({ kind: "mapping-field", id, label: radioLabel(source) || fieldLabel(source.controls[0], "Form field") });
+        return;
+      }
       if (field.type === "radio" && !elementIds.has(field)) elementId(field);
       let value = readFormValue({ controls: [field], kind: field.type });
       if (value === null) return;
@@ -425,7 +525,7 @@
         break;
       }
       const clip = selectedClip(walker.currentNode.parentElement);
-      if (clip) collectText(walker.currentNode, clip);
+      if (clip && !mappingFormId) collectText(walker.currentNode, clip);
     }
     return { candidates, limited };
   }
@@ -622,7 +722,9 @@
       context = null;
       const options = {
         includeFieldHint: message.includeFieldHint === true,
-        preserveTextSpacing: message.preserveTextSpacing === true
+        preserveTextSpacing: message.preserveTextSpacing === true,
+        mappingFormId: typeof message.mappingFormId === "string" && /^\d{1,16}$/.test(message.mappingFormId)
+          ? message.mappingFormId : undefined
       };
       cancel = startSelection(new Set(message.exclusions), options, result => {
         try { port.postMessage(result); } catch { /* The requester closed the port. */ }
@@ -672,6 +774,7 @@
         break;
       case "list-forms":
       case "read-form":
+      case "detect-fields":
       case "go-to-form-field":
         respond(handleFormMessage(message));
         break;

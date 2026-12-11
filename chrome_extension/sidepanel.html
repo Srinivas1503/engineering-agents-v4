@@ -165,6 +165,47 @@
           <label><input id="verification-case" type="checkbox" disabled> Ignore case</label>
           <label><input id="verification-whitespace" type="checkbox" disabled> Normalize whitespace</label>
         </fieldset>
+        <fieldset id="mapping-controls">
+          <legend>Form field mappings</legend>
+          <label for="mapping-form">Form</label>
+          <select id="mapping-form" disabled><option value="">Choose a form</option></select>
+          <div class="reference-actions">
+            <button id="mapping-find" type="button">Find forms</button>
+            <button id="mapping-refresh" type="button" disabled>Refresh fields</button>
+          </div>
+          <p id="mapping-status" role="status"></p>
+          <div id="mapping-actions" hidden>
+            <p id="mapping-coverage"></p>
+            <p id="mapping-counts" aria-live="polite"></p>
+            <p>Results show values at the time they were checked.</p>
+            <div class="reference-actions">
+              <button id="mapping-verify-all" type="button" disabled>Verify All</button>
+              <label for="mapping-filter">Show fields</label>
+              <select id="mapping-filter">
+                <option value="all">All</option>
+                <option value="mapped">Mapped</option>
+                <option value="unmapped">Unmapped</option>
+                <option value="mismatched">Mismatched</option>
+              </select>
+            </div>
+            <label for="mapping-reference">Reference field to map</label>
+            <select id="mapping-reference"><option value="">Choose a reference field</option></select>
+            <div class="reference-actions">
+              <button id="mapping-pick" type="button" disabled>Select webpage field</button>
+              <button id="mapping-confirm-picked" type="button" hidden>Confirm selected mapping</button>
+            </div>
+            <p id="mapping-picked" aria-live="polite"></p>
+            <div class="reference-actions">
+              <button id="mapping-save" type="button" disabled>Save confirmed mappings</button>
+              <button id="mapping-use-saved" type="button" disabled>Use saved mappings</button>
+              <button id="mapping-delete-saved" type="button" disabled>Delete saved mappings</button>
+            </div>
+            <ul id="mapping-unresolved" aria-label="Unresolved saved mappings" hidden></ul>
+          </div>
+          <p id="mapping-filter-empty" hidden>No fields match this filter.</p>
+          <ul id="mapping-fields" aria-label="Detected form fields"></ul>
+        </fieldset>
+        <h3>Highlight verification checklist</h3>
         <p id="verification-counts" aria-live="polite"></p>
         <p id="verification-empty">Connect to a page to verify highlighted values.</p>
         <ul id="verification-list" aria-label="Verification results"></ul>
