@@ -1,5 +1,13 @@
 # Form Helper progress
 
+## Version 1.3.0 release
+
+Released in the project on 2026-12-11. The manifest declares 1.3.0. The release adds the header Quick Actions switch, eased picker hover, active reference capture feedback, comparisons between saved checkpoints, and an explicit text download of eligible pre-submission form values.
+
+**Native Chrome checks passed.** Ran the fictional fixture on loopback HTTP in an isolated headless Chrome 158.0.8127.108 profile with the final manifest version. Verified keyboard operation and storage of the Quick Actions preference, hover easing with reduced-motion support and Escape cleanup, reference selection and review in three themes, both comparison directions and detailed-view expiry after checkpoint deletion, and availability of Locate Field for live comparisons. Verified that the text download matched its preview, omitted the configured exclusion, survived form submission, and could be reopened after Chrome restarted. Normal fixture submission navigated and cleared the pending preview.
+
+**Test setup.** Chrome loaded the actual v1.3.0 manifest. The automated fixture run used an isolated copy of the same runtime with a loopback-only host grant because the DevTools toolbar trigger did not supply the normal active-tab grant. The release manifest retains the original permissions and minimum supported Chrome version. The automated native run used one Chrome version and focused on the changed workflows. The preceding development checks record 130 syntax, wiring, mocked behavior, and authorization checks.
+
 ## Version 1.3.0 development
 
 | Phase | Result |
@@ -12,7 +20,7 @@
 
 **Integration and security review.** Passed 130 syntax, wiring, mocked behavior, and authorization checks. Reviewed the runtime changes for read-only capture, local processing, unchanged permissions, and temporary extension storage. Verified the copy uses the existing field exclusions, omits fallback field identifiers and form URLs, and uses plain text and a generic filename. The browser-managed download is outside extension storage.
 
-**Release pending.** Native Chrome checks did not run in this environment. Follow the [v1.3.0 acceptance checks](README.md#v130-acceptance-checks) for actual rendering, download behavior and file persistence, Chrome lifecycle and upgrade, and normal site submission. The manifest remains at 1.2.0 pending acceptance.
+Native Chrome acceptance was pending at the end of implementation. The [v1.3.0 release record](#version-130-release) documents the subsequent browser run.
 
 ## Version 1.2.0 release
 

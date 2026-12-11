@@ -4,9 +4,7 @@ Form Helper is a read-only Chrome extension for working with webpages and online
 
 ## Development status
 
-Form Helper v1.2.0 is the current release. The release approver reported that the required native Chrome acceptance tests passed. [v1.2.0 release notes and test results](PROGRESS.md#version-120-release)
-
-The v1.3.0 development build includes a Quick Actions switch, smoother capture feedback, checkpoint-to-checkpoint comparisons, and downloadable pre-submission copies. [v1.3.0 acceptance checks](#v130-acceptance-checks)
+Form Helper v1.3.0 adds a Quick Actions switch, smoother capture feedback, checkpoint-to-checkpoint comparisons, and downloadable pre-submission copies. [v1.3.0 release and test results](PROGRESS.md#version-130-release)
 
 - Scroll Map was removed, leaving four primary sections. The shared selection engine supports clicks and rectangular regions. Calculator can capture multiple values from a region and lets users deselect individual entries.
 - References offers Personal and Blank Profile templates and direct field capture with review before replacing an existing value.
