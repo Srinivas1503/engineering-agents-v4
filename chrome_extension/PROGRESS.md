@@ -216,7 +216,7 @@ Planning completed on 2026-12-11. Reviewed AGENTS.md, REQUIREMENTS.md, ENHANCEME
 | Phase | Status | Evidence to record when implemented |
 | --- | --- | --- |
 | 11 · Remove Scroll Map | Implemented | Four modules, legacy panel choice fallback, removal of map wiring and tracking, and regressions for native panel and menus. |
-| 12 · Shared Selection Engine | Planned | Click and rectangle capture, ordered eligible results, duplicate handling, cancellation, cleanup and normal webpage interaction. |
+| 12 · Shared Selection Engine | Implemented | Click and rectangle capture, ordered eligible results, duplicate handling, cancellation, cleanup and normal webpage interaction. |
 | 13 · Calculator Improvements | Planned | Batch number capture, operand selection and order, mixed-currency handling, compatibility with legacy entries and all existing operations. |
 | 14 · Reference Profile Improvements | Planned | Personal and Blank templates, capture candidate choice, overwrite confirmation, stale-target rejection, profile persistence and invalidation. |
 | 15 · Verification Mapping and Bulk Verification | Planned | Suggested and confirmed mappings, ambiguity handling, metadata-only saved templates, latest-value verification, counts, filters and stale results. |
@@ -251,3 +251,25 @@ The original fallback displayed Calculator but left the invalid section value in
 - **Passed 54 static assertions.** Checked the four section bindings and default visibility, responsive rules, runtime resource paths, absence of map wiring and obsolete walkthrough, and the fictional fixture’s local submission markup. Compared the retained runtime files against the Phase 11 implementation.
 - **Passed 85 mocked behavior assertions.** Exercised section fallback and repair, persisted choices, the three context menus and four features, sensitive and custom exclusions before value reads, field navigation and stale-target rejection, theme persistence and System changes, panel reopen and the native-close fallback, and session isolation and clearing.
 - **Native Chrome checks pending.** Follow the [Phase 11 upgrade check](README.md#phase-11-upgrade-check). Verify actual panel layout and keyboard focus, native close and toolbar reopen, context-menu capture and clipboard, field scrolling, worker and browser restarts, and equivalent fictional form submission with the extension enabled and disabled.
+
+### Phase 12 acceptance
+
+Implemented on 2026-12-11. The connected main document has one engine for click and drag capture, hover highlighting, crosshair, rectangle feedback and Escape cancellation. Capture walks eligible text nodes and live standard controls, applies existing sensitive and custom exclusions, and preserves document order and repeated values at distinct sources. Temporary overlays contain only geometry. Results and active requests have no storage lifetime beyond the open ports. The worker binds each request to a connected document and permits one at a time.
+
+The fictional fixture includes repeated nested amounts, hidden text and a link. The [console-based fixture check](README.md#phase-12-shared-selection-checks) exercises the real entry point with the current permissions and without a new pane or feature action.
+
+- **Passed 107 worker and regression assertions.** This includes 22 new assertions for request authorization, one active selection, validated/direct result delivery, cancellation across context changes, exclusion updates and absence of stored capture data. The other 85 reran the four existing modules, menus, themes, panel, privacy, storage and session regressions.
+- **Passed 38 mocked selection DOM assertions.** Covered click and drag rendering and capture, partial text and clipping, live form and choice values, repeated values, hidden and sensitive exclusions before value reads, rejected synthetic gestures, link and submit-button activation suppression, Escape during a press, navigation, connection teardown, repeat activation and limits.
+- **Passed 15 static assertions.** Checked the manifest and retained features, fixture syntax and local GET path, and absence of new network, screenshot or page submit hooks.
+- **Native Chrome checks pending.** Run the [Phase 12 shared selection checks](README.md#phase-12-shared-selection-checks). Real pointer and keyboard behavior, range layout and clipping, port and focus lifecycle, viewport rendering and actual form submission were not tested in Chrome.
+
+### Phase 12 follow-up review
+
+Reviewed the engine against ENHANCEMENTS_V2.md on 2026-12-11. Clicks now require the same target at press and release below the drag threshold. Horizontal and vertical drags have a minimum one-pixel span. Scrolling or resizing invalidates the hover outline and cancels an in-progress press so its rectangle cannot capture from a shifted viewport. A cancelled gesture guards its own trailing pointer and compatibility mouse events. Completion and cancellation remove the overlay, pending paint, and selection listeners.
+
+Hover paints are coalesced per animation frame. Rectangle extraction skips clipped subtrees outside the selection and stops at its result budget. Closed disclosure content is excluded while its visible summary remains eligible. Extraction retains DOM order, repeated values from separate nodes and the existing sensitive-field checks before live form reads. The worker, manifest and existing feature modules required no changes.
+
+- **Passed 110 worker and regression assertions.** Reran the existing four-feature, session and privacy coverage, and checked that an older port or a replaced source document cannot deliver results to a current selection.
+- **Passed 64 mocked selection DOM assertions.** Covered click jitter, same-axis drags, scrolling before and during capture, resize during release, compatibility mouse-event suppression, unrelated pointer cancellation, cleanup and reactivation, disclosure visibility, and stopping at the candidate limit. Rechecked duplicate handling, live control values, exclusions, link and button protection and ordinary interaction after capture.
+- **Passed 17 static assertions.** Checked the retained worker, manifest and feature files, script syntax, local fixture submission and absence of network or page submit hooks.
+- **Native Chrome checks pending.** Follow the [Phase 12 shared selection checks](README.md#phase-12-shared-selection-checks). Verify actual overlay positioning and clipping, viewport scrolling and resize, pointer and keyboard activation, release ordering after Escape, tab navigation and panel closure, and ordinary links, buttons and fictional form submission after capture.

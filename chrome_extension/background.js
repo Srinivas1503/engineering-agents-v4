@@ -1,5 +1,5 @@
 import {
-  CALCULATOR_LIMIT, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, getPanelChoices,
+  CALCULATOR_LIMIT, PANEL_SECTION_KEY, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, getPanelChoices,
   getTheme, parseExclusions, prepareLocalStorage, referenceText, removeFormSession, removePage, resetPageResults,
   saveExclusions, savePanelChoice, saveTheme, setCalculatorEntries, setPage, withoutReferenceDraft
 } from "./storage.js";
@@ -14,6 +14,7 @@ const VERIFY_MENU = "verify-reference";
 const panelUrl = chrome.runtime.getURL("sidepanel.html");
 const PAGE_REPLY_LIMIT = 3000;
 let pending = prepareLocalStorage().catch(() => {});
+let selection;
 
 // Serialize short worker operations. The records themselves live in Chrome storage.
 function enqueue(operation) {
@@ -43,11 +44,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || sender.url !== panelUrl || sender.tab) return;
   if (!message || typeof message.type !== "string") return;
 
-  enqueue(() => handlePanelMessage(message)).then(respond, () => respond({ status: "error" }));
+  enqueue(() => handlePanelMessage(message, sender)).then(respond, () => respond({ status: "error" }));
   return true;
 });
 
-async function handlePanelMessage(message) {
+async function handlePanelMessage(message, sender) {
   switch (message.type) {
     case "read-theme":
       return { status: "ok", theme: await getTheme() };
@@ -55,8 +56,14 @@ async function handlePanelMessage(message) {
       return { status: await saveTheme(message.theme) ? "ok" : "invalid" };
     case "read-panel-choices":
       return { status: "ok", ...await getPanelChoices() };
-    case "save-panel-choice":
-      return { status: await savePanelChoice(message.key, message.value) ? "ok" : "invalid" };
+    case "save-panel-choice": {
+      const saved = await savePanelChoice(message.key, message.value);
+      if (saved && message.key === PANEL_SECTION_KEY && selection
+        && (!selection.ownerDocument || selection.ownerDocument === sender.documentId)) {
+        finishSelection(selection, { status: "cancelled" });
+      }
+      return { status: saved ? "ok" : "invalid" };
+    }
     case "read-exclusions":
       return { status: "ok", exclusions: await getExclusions() };
     case "save-exclusions": {
@@ -65,6 +72,7 @@ async function handlePanelMessage(message) {
       await prepareLocalStorage();
       const current = await getExclusions().catch(() => null);
       if (!current || current.length !== exclusions.length || exclusions.some(id => !current.includes(id))) {
+        if (selection) finishSelection(selection, { status: "cancelled" });
         await resetPageResults();
       } else if (exclusions.every((id, index) => id === current[index])) {
         return { status: "ok", exclusions };
@@ -73,6 +81,7 @@ async function handlePanelMessage(message) {
       return { status: "ok", exclusions };
     }
     case "clear-data":
+      if (selection) finishSelection(selection, { status: "cancelled" });
       await clearData((tabId, documentId) => sendToPage(tabId, documentId, { type: "disconnect" }));
       return { status: "ok" };
     case "calculator-update":
@@ -103,7 +112,9 @@ async function handlePanelMessage(message) {
       const [tab] = await chrome.tabs.query({ active: true, windowId: message.windowId });
       if (!Number.isInteger(tab?.id)) return { status: "unavailable" };
       if (message.type === "connect-page") {
-        return message.tabId === tab.id ? connectPage(tab) : { status: "disconnected" };
+        if (message.tabId !== tab.id) return { status: "disconnected" };
+        cancelTabSelection(tab.id);
+        return connectPage(tab);
       }
       const page = tab.id === message.tabId ? await readConnectedPage(tab.id) : null;
       return page ? { status: "connected", result: page.result } : { status: "disconnected" };
@@ -112,6 +123,93 @@ async function handlePanelMessage(message) {
       return { status: "invalid" };
   }
 }
+
+function finishSelection(request, result) {
+  if (!request || selection !== request) return;
+  selection = undefined;
+  clearTimeout(request.timer);
+  request.pagePort?.disconnect();
+  if (result) {
+    try { request.owner.postMessage(result); } catch { /* The panel already closed. */ }
+  }
+}
+
+function cancelTabSelection(tabId) {
+  if (selection?.tabId === tabId) finishSelection(selection, { status: "cancelled" });
+}
+
+function validatedSelection(result) {
+  if (result?.status === "cancelled" || result?.status === "unavailable") return { status: result.status };
+  if (!["captured", "empty"].includes(result?.status) || typeof result.limited !== "boolean"
+    || !Array.isArray(result.candidates) || result.candidates.length > 60
+    || (result.status === "captured") !== Boolean(result.candidates.length)) return { status: "unavailable" };
+  const candidates = [];
+  const validText = text => typeof text === "string" && referenceText(text) !== null;
+  for (const candidate of result.candidates) {
+    if (candidate?.kind === "text" && validText(candidate.text) && candidate.text.trim()) {
+      candidates.push({ kind: "text", text: candidate.text });
+    } else if (candidate?.kind === "field") {
+      const { fieldType, value } = candidate;
+      const valid = ["select-one", "select-multiple", "radio"].includes(fieldType)
+        ? Array.isArray(value) && value.length <= (fieldType === "select-multiple" ? 30 : 1) && value.every(validText)
+        : fieldType === "checkbox" ? typeof value === "boolean"
+          : ["text", "search", "email", "tel", "url", "number", "textarea"].includes(fieldType) && validText(value);
+      if (!valid) return { status: "unavailable" };
+      candidates.push({ kind: "field", fieldType, value });
+    } else {
+      return { status: "unavailable" };
+    }
+  }
+  return JSON.stringify(candidates).length <= 40200
+    ? { status: result.status, candidates, limited: result.limited } : { status: "unavailable" };
+}
+
+chrome.runtime.onConnect.addListener(owner => {
+  const sender = owner.sender;
+  if (owner.name !== "form-helper-selection" || sender?.id !== chrome.runtime.id
+    || sender.url !== panelUrl || sender.tab) return;
+  let request;
+  function start(message) {
+    owner.onMessage.removeListener(start);
+    if (message?.type !== "start" || !Number.isInteger(message.tabId) || message.tabId < 0
+      || !Number.isInteger(message.windowId) || message.windowId < 0 || selection) {
+      owner.postMessage({ status: selection ? "busy" : "unavailable" });
+      return;
+    }
+    request = { owner, ownerDocument: sender.documentId, tabId: message.tabId, windowId: message.windowId };
+    selection = request;
+    request.timer = setTimeout(() => finishSelection(request, { status: "cancelled" }), 50000);
+    enqueue(async () => {
+      if (selection !== request) return;
+      const page = await getConnectedPage(request);
+      const exclusions = await getExclusions();
+      if (selection !== request) return;
+      if (!page) {
+        finishSelection(request, { status: "unavailable" });
+        return;
+      }
+      const pagePort = chrome.tabs.connect(request.tabId, { documentId: page.documentId, name: owner.name });
+      request.pagePort = pagePort;
+      function receive(result) {
+        pagePort.onMessage.removeListener(receive);
+        enqueue(async () => {
+          if (selection !== request) return;
+          const current = await getConnectedPage(request);
+          finishSelection(request, current?.documentId === page.documentId
+            ? validatedSelection(result) : { status: "cancelled" });
+        }).catch(() => finishSelection(request, { status: "unavailable" }));
+      }
+      pagePort.onMessage.addListener(receive);
+      pagePort.onDisconnect.addListener(() => {
+        void chrome.runtime.lastError;
+        finishSelection(request, { status: "cancelled" });
+      });
+      pagePort.postMessage({ exclusions });
+    }).catch(() => finishSelection(request, { status: "unavailable" }));
+  }
+  owner.onMessage.addListener(start);
+  owner.onDisconnect.addListener(() => finishSelection(request));
+});
 
 async function getConnectedPage({ windowId, tabId }, requireDraft = false) {
   if (!Number.isInteger(windowId) || windowId < 0 || !Number.isInteger(tabId) || tabId < 0) return null;
@@ -282,6 +380,7 @@ async function captureNumber(text) {
 
 chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === "loading" || change.url !== undefined) {
+    cancelTabSelection(tabId);
     enqueue(async () => {
       const page = await getPage(tabId);
       if (!page) return;
@@ -292,8 +391,17 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
 });
 
 function forgetPage(tabId) {
+  cancelTabSelection(tabId);
   enqueue(() => removePage(tabId)).catch(() => {});
 }
 
+chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
+  if (selection?.windowId === windowId && selection.tabId !== tabId) {
+    finishSelection(selection, { status: "cancelled" });
+  }
+});
+chrome.windows.onFocusChanged.addListener(windowId => {
+  if (selection && selection.windowId !== windowId) finishSelection(selection, { status: "cancelled" });
+});
 chrome.tabs.onRemoved.addListener(forgetPage);
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => forgetPage(removedTabId));
