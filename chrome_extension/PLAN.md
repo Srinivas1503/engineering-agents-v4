@@ -1,6 +1,6 @@
 # Form Helper implementation plan
 
-[REQUIREMENTS.md](REQUIREMENTS.md) is the source of truth. Implement one phase at a time when requested. Add files as their phases need them and record actual test results in [PROGRESS.md](PROGRESS.md).
+[REQUIREMENTS.md](REQUIREMENTS.md) defines the baseline. Follow the [v1.2.0 plan](#v120-implementation-plan) for current work. The earlier sections document Phases 1–10, including the five-module layout of those releases. Implement one phase at a time when requested and record actual test results in [PROGRESS.md](PROGRESS.md).
 
 ## Proposed project structure
 
@@ -187,8 +187,10 @@ The worker owns request authorization and result routing. Bind a one-use selecti
 
 ### Phase 11 — Remove Scroll Map
 
+Implemented. See [Phase 11 acceptance](PROGRESS.md#phase-11-acceptance) for the checks run and remaining native Chrome checks.
+
 - Remove the panel button, section and map-only CSS, including the unused theme tokens. Adjust the navigation grid to four items and remove `setupScrollMap` and its refresh hooks, `features/scroll-map.js`, the worker’s `scroll-map-target` route and content port, geometry, coverage, observers and teardown used only by the map. Keep the document connection, exclusions, form navigation and shared styles.
-- Remove the legacy section choice from the storage allowlist and use the existing Calculator fallback when reading it. Map coverage lives in the document’s memory, so there is no persistent coverage to migrate. Remove map-only tests, fixture content and current README instructions. Keep the fixture’s form replacement, layout changes useful for regressions and local submission.
+- Remove the legacy section choice from the storage allowlist and use the existing Calculator fallback when reading it. Map coverage lives in the document’s memory, so there is no persistent coverage to migrate. Remove map-only tests, fixture content and current README instructions. Keep the fixture’s form and field replacement controls and local submission.
 - **Acceptance and checks.** Seed a legacy `panelSection` value and reopen on Calculator, then confirm a valid section still restores. Search runtime files for map references and dead bindings. In Chrome, exercise the four panel sections at narrow and wide widths, all three menus, form navigation, themes and native close/reopen.
 
 ### Phase 12 — Shared Selection Engine
