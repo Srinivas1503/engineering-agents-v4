@@ -70,6 +70,14 @@ Click **Currency labels** and check that CAD 25 and USD 40 remain distinct. Clic
 
 ### Reference profile checks
 
+To create a profile, type a name, choose **Personal Profile** or **Blank Profile**, then click **Create profile**. Personal Profile starts with 13 empty fields, including the independent name fields and the PIN / ZIP Code field. You can edit or remove any field and add custom fields. Existing profiles keep their own fields.
+
+For direct capture, connect to the fixture and click **Capture** beside the intended reference field. Click a single value or drag around several. Choose a candidate when prompted. The preview identifies the profile and field and displays the full chosen value. Use **Replace value** to confirm an overwrite or **Cancel capture** to keep the existing value. Changes stay in the working profile until you click **Save on this device**.
+
+For Phase 14, capture `0042` from the fixture’s Reference input. Drag around both Reference inputs and find `0042` and `0081` among the choices. Cancel an overwrite, then confirm it and check that the leading zeros remain. Start another capture and switch profiles, switch tabs, or edit the target from a second panel before confirming. The stale capture should close without applying. Verify that editing a captured reference invalidates the corresponding verification result. Try capturing an excluded field and confirm it yields no candidate.
+
+Click the complete preformatted address under **Customer details** and check its indentation, internal spaces and line break in the preview and saved working value. Use the numbered options to distinguish candidates that share a long prefix. Press Escape while the panel has focus to cancel a pending selection or preview.
+
 1. Open **References**. Create two fictional profiles, switch between them using **Active profile**, and rename one. On each profile, add a field and try editing and removing it. Enter `0042` as a manual value and confirm that it keeps the leading zeros.
 2. Connect to the local fixture. Highlight `Avery Example` from **Customer details**, choose **Save as Reference Value** from the context menu, and open **References**. Choose **Use in field**, enter a field name, and add it. Repeat with a different selection and switch tabs while editing the captured value. The editor should reset and the original field should stay unchanged. Return to the source tab and discard the unassigned capture. Reloading the source page also discards it.
 3. Try selecting a fictional security code or an excluded field. No new highlighted text should appear in References.

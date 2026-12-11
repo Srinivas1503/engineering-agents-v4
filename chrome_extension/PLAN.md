@@ -211,6 +211,8 @@ Implemented. See [Phase 13 acceptance](PROGRESS.md#phase-13-acceptance) for auto
 
 ### Phase 14 — Reference Profile Improvements
 
+Implemented. Direct capture previews stay on the initiating port and apply through the existing reference update and invalidation path. See [Phase 14 acceptance](PROGRESS.md#phase-14-acceptance).
+
 - Extend profile creation with **Personal Profile** and **Blank Profile**. Seed the 13 fields listed in ENHANCEMENTS_V2.md §7.1 with unique IDs and empty strings. Keep all fields optional, editable and removable, and keep custom fields and existing profiles on their current schema. Preserve leading zeros and existing name and value validation. Leave each name field independent.
 - Add a capture button beside each field and bind it to the active profile and field ID. Offer a candidate picker for a multi-value region. Preview the proposed value and require explicit confirmation to replace a nonempty value. Discard the preview if the profile, target field, existing value, document or exclusions change before commit. Reuse field validation, working-copy saves and cross-tab invalidation for affected verification results.
 - **Acceptance and checks.** Create both profile types and compare the Personal fields to the specification. Capture one value and choose from multiple values, reject and confirm an overwrite, switch profiles during capture, and test target deletion before confirmation. Check that `0042` remains a string, existing saved profiles reopen, temporary edits clear after restart, and affected verification entries are invalidated.

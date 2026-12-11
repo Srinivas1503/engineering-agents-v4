@@ -138,7 +138,7 @@ export async function getReferenceState() {
   return { profiles, activeId: state.activeId, saved };
 }
 
-export async function saveReferenceState({ profiles, activeId }, capture, invalidation) {
+export async function saveReferenceState({ profiles, activeId }, capture, invalidation, canSave) {
   const updates = { [REFERENCES_KEY]: { profiles, activeId } };
   if (invalidation) {
     for (const [key, stored] of pageEntries(await chrome.storage.session.get(null))) {
@@ -161,7 +161,9 @@ export async function saveReferenceState({ profiles, activeId }, capture, invali
     const key = PAGE_PREFIX + capture.tabId;
     updates[key] = withoutReferenceDraft(updates[key] ?? capture.page);
   }
-  return chrome.storage.session.set(updates);
+  if (canSave && !canSave()) return false;
+  await chrome.storage.session.set(updates);
+  return true;
 }
 
 export function withoutReferenceDraft({ referenceDraft, ...page }) {

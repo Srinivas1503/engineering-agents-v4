@@ -218,7 +218,7 @@ Planning completed on 2026-12-11. Reviewed AGENTS.md, REQUIREMENTS.md, ENHANCEME
 | 11 · Remove Scroll Map | Implemented | Four modules, legacy panel choice fallback, removal of map wiring and tracking, and regressions for native panel and menus. |
 | 12 · Shared Selection Engine | Implemented | Click and rectangle capture, ordered eligible results, duplicate handling, cancellation, cleanup and normal webpage interaction. |
 | 13 · Calculator Improvements | Implemented | Batch number capture, operand selection and order, mixed-currency handling, compatibility with legacy entries and all existing operations. |
-| 14 · Reference Profile Improvements | Planned | Personal and Blank templates, capture candidate choice, overwrite confirmation, stale-target rejection, profile persistence and invalidation. |
+| 14 · Reference Profile Improvements | Implemented | Personal and Blank templates, capture candidate choice, overwrite confirmation, stale-target rejection, profile persistence and invalidation. |
 | 15 · Verification Mapping and Bulk Verification | Planned | Suggested and confirmed mappings, ambiguity handling, metadata-only saved templates, latest-value verification, counts, filters and stale results. |
 | 16 · Detailed Form Differences Page | Planned | Baseline and checkpoint rendering, changed/all filters, themes and temporary source-scoped access and expiry. |
 | 17 · Quick Actions Toolbar | Planned | Connected-page activation, four actions, clipboard and positioning, sensitive-source rejection and teardown. |
@@ -290,3 +290,21 @@ Reviewed the calculator against ENHANCEMENTS_V2.md on 2026-12-11. Capture now pr
 - **Passed 80 calculator, worker and static assertions.** Covered signed and regional formats, currency conflicts and normalization, ambiguous and empty capture, all seven operations, selection and operand order, zero divisors, old and updated session entries, batch limits, tab cancellation, edit, clear, guarded copy, and reference and verification smoke checks.
 - **Passed 11 mocked content assertions.** Ran the actual selection script with individual and rectangle gestures. Checked a live field value, ordered duplicates, exclusion before any blocked-field value read, suppression of the capture click and overlay cleanup.
 - **Native Chrome checks pending.** Follow the [calculator checks](README.md#calculator-checks). Verify click and drag placement, actual currency labels on the fixture, keyboard focus and checkbox behavior at narrow widths in all themes, clipboard contents, cancellation on clear, and persistence across tabs and panel reopen. Try the fictional sensitive and user-excluded fields and confirm ordinary form controls and local submission behave normally after capture.
+
+### Phase 14 acceptance
+
+Implemented on 2026-12-11. Personal Profile creates the 13 specified empty fields. Blank Profile creates an empty profile. Both use the existing editable field records, including custom fields and independent name values. Previously saved profiles keep their existing structure.
+
+Each field has a **Capture** action using the shared selection engine. The panel previews the selected candidate and shows the current value before an overwrite. Candidates stay on the initiating port until confirmation. The worker rechecks the tab, document, active profile and target field before writing, and uses the existing temporary profile and verification invalidation path. **Save on this device** remains the explicit persistence step.
+
+- **Passed 122 worker and regression assertions.** The 42 new assertions covered the templates, optional fields, custom fields, leading zeros, candidate choice, overwrite confirmation, stale profile and field targets, navigation, cancellation, saved-copy compatibility and verification invalidation.
+- **Passed 16 mocked reference-panel assertions and 11 shared-selection regression assertions.** Checked template submission, target binding, literal preview rendering, explicit confirmation, cancel and teardown, and eligible click and rectangle capture with exclusions.
+- **Native Chrome checks pending.** Follow the [reference profile checks](README.md#reference-profile-checks). Verify click and drag capture, candidate selection and keyboard focus in all themes, overwrite and cancellation across tabs or panels, fictional sensitive-field exclusions, and working versus saved copies after a real browser restart.
+
+### Phase 14 follow-up review
+
+Reviewed Phase 14 against ENHANCEMENTS_V2.md on 2026-12-11. Reference capture now preserves indentation and line breaks when a preformatted text node is selected in full. Candidate option numbers distinguish values with the same long prefix. Escape cancels from the side panel as well as from the page. Closing a preview returns keyboard focus to the Capture button when it is still present, with the active profile control as a fallback. The preview disables cancellation after an apply request is sent so an already committed replacement cannot appear to have been cancelled.
+
+- **Passed 124 worker and regression assertions.** Rechecked profile templates and saved-copy compatibility, overwrite protection, stale profile, field and document rejection, preservation of whitespace and leading zeros, and verification invalidation for the changed field while an unrelated field stays matched.
+- **Passed 22 mocked panel assertions and 13 mocked content assertions.** Checked candidate labels, literal previews, panel Escape and focus restoration, cancellation during selection, protection during apply, full preformatted capture, ordinary shared selection behavior, and exclusion before reads of blocked field values.
+- **Native Chrome checks pending.** Follow the [reference profile checks](README.md#reference-profile-checks). Verify preformatted capture and rendering, keyboard focus and Escape in the real panel, dropdown readability in each theme, context changes across tabs and windows, sensitive-field exclusions, and persistence after a full Chrome restart.
