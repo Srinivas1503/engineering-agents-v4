@@ -3,7 +3,7 @@ import {
   getTheme, parseExclusions, prepareLocalStorage, referenceText, removeFormSession, removePage, resetPageResults,
   saveExclusions, savePanelChoice, saveTheme, setCalculatorEntries, setPage, withoutReferenceDraft
 } from "./storage.js";
-import { MAX_NUMBER_TEXT, parseNumber } from "./features/calculator.js";
+import { MAX_NUMBER_TEXT, capturedNumbers, parseNumber } from "./features/calculator.js";
 import { getReferenceView, updateReferences } from "./features/references.js";
 import { addVerification, getVerificationView, updateVerification } from "./features/verification.js";
 import { readFormDifferences, updateFormDifferences } from "./features/form-differences.js";
@@ -149,13 +149,15 @@ function validatedSelection(result) {
     if (candidate?.kind === "text" && validText(candidate.text) && candidate.text.trim()) {
       candidates.push({ kind: "text", text: candidate.text });
     } else if (candidate?.kind === "field") {
-      const { fieldType, value } = candidate;
+      const { fieldType, value, hint } = candidate;
       const valid = ["select-one", "select-multiple", "radio"].includes(fieldType)
         ? Array.isArray(value) && value.length <= (fieldType === "select-multiple" ? 30 : 1) && value.every(validText)
         : fieldType === "checkbox" ? typeof value === "boolean"
           : ["text", "search", "email", "tel", "url", "number", "textarea"].includes(fieldType) && validText(value);
-      if (!valid) return { status: "unavailable" };
-      candidates.push({ kind: "field", fieldType, value });
+      if (!valid || (hint !== undefined && (typeof hint !== "string" || hint.length > 300))) {
+        return { status: "unavailable" };
+      }
+      candidates.push({ kind: "field", fieldType, value, ...(hint && { hint }) });
     } else {
       return { status: "unavailable" };
     }
@@ -172,10 +174,12 @@ chrome.runtime.onConnect.addListener(owner => {
   function start(message) {
     owner.onMessage.removeListener(start);
     if (message?.type !== "start" || !Number.isInteger(message.tabId) || message.tabId < 0
-      || !Number.isInteger(message.windowId) || message.windowId < 0 || selection) {
+      || !Number.isInteger(message.windowId) || message.windowId < 0
+      || (message.feature !== undefined && message.feature !== "calculator") || selection) {
       owner.postMessage({ status: selection ? "busy" : "unavailable" });
       return;
     }
+    const calculator = message.feature === "calculator";
     request = { owner, ownerDocument: sender.documentId, tabId: message.tabId, windowId: message.windowId };
     selection = request;
     request.timer = setTimeout(() => finishSelection(request, { status: "cancelled" }), 50000);
@@ -195,8 +199,14 @@ chrome.runtime.onConnect.addListener(owner => {
         enqueue(async () => {
           if (selection !== request) return;
           const current = await getConnectedPage(request);
-          finishSelection(request, current?.documentId === page.documentId
-            ? validatedSelection(result) : { status: "cancelled" });
+          if (selection !== request) return;
+          if (current?.documentId !== page.documentId) {
+            finishSelection(request, { status: "cancelled" });
+            return;
+          }
+          const accepted = validatedSelection(result);
+          finishSelection(request, calculator && accepted.status === "captured"
+            ? await addCapturedNumbers(accepted, request) : accepted);
         }).catch(() => finishSelection(request, { status: "unavailable" }));
       }
       pagePort.onMessage.addListener(receive);
@@ -204,7 +214,7 @@ chrome.runtime.onConnect.addListener(owner => {
         void chrome.runtime.lastError;
         finishSelection(request, { status: "cancelled" });
       });
-      pagePort.postMessage({ exclusions });
+      pagePort.postMessage({ exclusions, ...(calculator && { includeFieldHint: true }) });
     }).catch(() => finishSelection(request, { status: "unavailable" }));
   }
   owner.onMessage.addListener(start);
@@ -245,27 +255,42 @@ async function handleReferenceUpdate(message) {
   });
 }
 
-async function updateCalculator({ action, id, text }) {
+async function addCapturedNumbers({ candidates, limited }, request) {
+  const numbers = capturedNumbers(candidates);
+  if (!numbers.length) return { status: "empty", limited };
+  const entries = await getCalculatorEntries();
+  if (selection !== request) return { status: "cancelled" };
+  const added = numbers.slice(0, CALCULATOR_LIMIT - entries.length);
+  if (!added.length) return { status: "list-full" };
+  entries.push(...added.map(number => ({ id: crypto.randomUUID(), ...number })));
+  await setCalculatorEntries(entries);
+  return { status: "added", added: added.length, limited: limited || added.length < numbers.length };
+}
+
+async function updateCalculator({ action, id, text, included }) {
   if (action === "clear") {
     await setCalculatorEntries([]);
     return "ok";
   }
-  if (!["add", "edit", "remove"].includes(action)) return "invalid";
+  if (!["add", "edit", "remove", "include"].includes(action)) return "invalid";
   if (action !== "add" && typeof id !== "string") return "invalid";
+  if (action === "include" && typeof included !== "boolean") return "invalid";
 
   const entries = await getCalculatorEntries();
   const index = entries.findIndex(entry => entry.id === id);
   if (action !== "add" && index === -1) return "missing-entry";
   if (action === "remove") {
     entries.splice(index, 1);
+  } else if (action === "include") {
+    entries[index] = { ...entries[index], included };
   } else {
     const parsed = parseNumber(text);
     if (parsed.error) return parsed.error;
     if (action === "add") {
       if (entries.length === CALCULATOR_LIMIT) return "list-full";
-      entries.push({ id: crypto.randomUUID(), value: parsed.value });
+      entries.push({ id: crypto.randomUUID(), ...parsed });
     } else {
-      entries[index] = { id, value: parsed.value };
+      entries[index] = { id, included: entries[index].included !== false, ...parsed };
     }
   }
   await setCalculatorEntries(entries);

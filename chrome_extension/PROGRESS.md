@@ -217,7 +217,7 @@ Planning completed on 2026-12-11. Reviewed AGENTS.md, REQUIREMENTS.md, ENHANCEME
 | --- | --- | --- |
 | 11 · Remove Scroll Map | Implemented | Four modules, legacy panel choice fallback, removal of map wiring and tracking, and regressions for native panel and menus. |
 | 12 · Shared Selection Engine | Implemented | Click and rectangle capture, ordered eligible results, duplicate handling, cancellation, cleanup and normal webpage interaction. |
-| 13 · Calculator Improvements | Planned | Batch number capture, operand selection and order, mixed-currency handling, compatibility with legacy entries and all existing operations. |
+| 13 · Calculator Improvements | Implemented | Batch number capture, operand selection and order, mixed-currency handling, compatibility with legacy entries and all existing operations. |
 | 14 · Reference Profile Improvements | Planned | Personal and Blank templates, capture candidate choice, overwrite confirmation, stale-target rejection, profile persistence and invalidation. |
 | 15 · Verification Mapping and Bulk Verification | Planned | Suggested and confirmed mappings, ambiguity handling, metadata-only saved templates, latest-value verification, counts, filters and stale results. |
 | 16 · Detailed Form Differences Page | Planned | Baseline and checkpoint rendering, changed/all filters, themes and temporary source-scoped access and expiry. |
@@ -273,3 +273,20 @@ Hover paints are coalesced per animation frame. Rectangle extraction skips clipp
 - **Passed 64 mocked selection DOM assertions.** Covered click jitter, same-axis drags, scrolling before and during capture, resize during release, compatibility mouse-event suppression, unrelated pointer cancellation, cleanup and reactivation, disclosure visibility, and stopping at the candidate limit. Rechecked duplicate handling, live control values, exclusions, link and button protection and ordinary interaction after capture.
 - **Passed 17 static assertions.** Checked the retained worker, manifest and feature files, script syntax, local fixture submission and absence of network or page submit hooks.
 - **Native Chrome checks pending.** Follow the [Phase 12 shared selection checks](README.md#phase-12-shared-selection-checks). Verify actual overlay positioning and clipping, viewport scrolling and resize, pointer and keyboard activation, release ordering after Escape, tab navigation and panel closure, and ordinary links, buttons and fictional form submission after capture.
+
+### Phase 13 acceptance
+
+Implemented on 2026-12-11. Calculator’s **Select Numbers** action opens the shared selection engine. The worker validates the source and appends eligible numbers in one session update in capture order, including repeated values. The calculator skips recognizable phone numbers, dates and identifiers in number capture. Ambiguous selections still have a manual entry path.
+
+Each entry has a checkbox. Calculations use selected operands in list order and block when explicit currency markers conflict. Entries from before this phase default to selected with unspecified currency. Edits preserve checkbox state and update the currency marker. Manual and right-click entry, all seven operations, edit, remove, clear, and copy continue through the existing calculator paths.
+
+- **Passed 58 assertions** using the extension source, mocked Chrome APIs and DOM, and static checks. Covered numeric formats, mixed currencies, invalid and ambiguous input, duplicates and numeric form values including selected choices, an authorized capture batch, exclusions supplied to the engine, list capacity, tab-switch cancellation, legacy entries, edit/deselect/clear, all operations, mocked clipboard, reference and verification smoke checks, and the existing permissions and four panel sections.
+- **Native Chrome checks pending.** Use the [calculator checks](README.md#calculator-checks) and the [shared selection checks](README.md#phase-12-shared-selection-checks). Verify real click and drag capture, styling in all three themes, keyboard checkbox use, persistence across tab switches and panel reopen, actual clipboard behavior, and sensitive-field and ordinary form interaction on the fictional fixture.
+
+### Phase 13 follow-up review
+
+Reviewed the calculator against ENHANCEMENTS_V2.md on 2026-12-11. Capture now preserves the Unicode minus sign and retains explicit currency labels and qualified symbols such as CA$ and US$. Dates with adjacent punctuation, numeric ranges and ambiguous space-grouped figures no longer contribute fragments. Operand help names the first and second selected entries. Copy stays unavailable while a checkbox change is being saved and the result is refreshed. **Clear numbers** also ends an active selection started by that calculator panel.
+
+- **Passed 80 calculator, worker and static assertions.** Covered signed and regional formats, currency conflicts and normalization, ambiguous and empty capture, all seven operations, selection and operand order, zero divisors, old and updated session entries, batch limits, tab cancellation, edit, clear, guarded copy, and reference and verification smoke checks.
+- **Passed 11 mocked content assertions.** Ran the actual selection script with individual and rectangle gestures. Checked a live field value, ordered duplicates, exclusion before any blocked-field value read, suppression of the capture click and overlay cleanup.
+- **Native Chrome checks pending.** Follow the [calculator checks](README.md#calculator-checks). Verify click and drag placement, actual currency labels on the fixture, keyboard focus and checkbox behavior at narrow widths in all themes, clipboard contents, cancellation on clear, and persistence across tabs and panel reopen. Try the fictional sensitive and user-excluded fields and confirm ordinary form controls and local submission behave normally after capture.

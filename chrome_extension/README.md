@@ -35,11 +35,13 @@ Form Helper restores the last feature and calculator operation for the current b
 
 ## Use the calculator
 
-Open Form Helper from the toolbar on the target tab and choose **Connect to page**. Highlight one number on the page or in a supported text field, right-click, and select **Add to Calculator**. Connect each tab you want to capture from. The list is shared across tabs and also accepts typed numbers.
+Open Form Helper from the toolbar on the target tab and choose **Connect to page**. In Calculator, click **Select Numbers**, then click a page element or drag around several numbers. Press Escape or use **Cancel selection** to cancel. You can also highlight one number and choose **Add to Calculator** from the right-click menu, or type a number. The list is shared across tabs. Connect each source tab before capturing.
 
-Choose an operation to see the result. Sum, average and multiplication use the whole list. Difference and division use number 1 followed by number 2. Percentage calculates number 1 as a percentage of number 2. Unit price divides the total price in number 1 by the quantity in number 2. These four operations require exactly two numbers. **Copy result** copies the displayed result, including the percent sign for a percentage.
+Use the checkboxes to choose which entries to calculate with. Difference and division use the first selected number followed by the second. Percentage calculates the first as a percentage of the second. Unit price divides the first by the second. These four operations require exactly two selected numbers. **Copy result** copies the displayed result, including the percent sign for a percentage.
 
-Enter one number at a time. Examples include `-$1,245.50`, `€1.245,50`, `₹12,34,567.89`, and `(£18.75)` for a negative amount. A single period is a decimal point. Commas alone are accepted as grouping separators in valid groups, so `1,234` is 1234 and `12,50` is rejected. Amounts are treated as numbers without currency conversion. The list holds up to 100 entries. Integer inputs beyond JavaScript’s safe integer range are rejected to avoid silently rounding them. Calculations use floating-point arithmetic, and non-integer results are generally displayed to 15 significant digits.
+Type one number at a time. Supported formats include `-$1,245.50`, `€1.245,50`, `₹12,34,567.89`, and `(£18.75)`. Commas alone are grouping separators, so `1,234` is 1234 and `12,50` is rejected. Select Numbers skips recognizable phone numbers, dates and identifiers. Type any number you want to include from an ambiguous source. A number or its currency marker split across styled elements can require manual entry.
+
+Calculations allow at most one explicit currency marker among the selected entries. Deselect conflicting amounts to proceed. Currency codes and qualified symbols such as CA$ and US$ retain their currencies. The bare $ and ¥ symbols stay distinct from specific currency codes. Entries without a marker, including legacy entries, have unspecified currency. The list holds up to 100 entries. Calculations retain the existing floating-point behavior.
 
 ## Run the local test
 
@@ -55,6 +57,10 @@ Enter one number at a time. Examples include `-$1,245.50`, `€1.245,50`, `₹12
 If the local file cannot connect, check that Chrome opened the actual `file:///` address and granted file access to the loaded extension, then retry from the toolbar on that tab. If an existing local HTTP server is available, the same fixture can be served from a loopback address. Chrome’s internal pages and extension previews are blocked targets.
 
 ### Calculator checks
+
+For Phase 13, click **Select Numbers** and click **Two prices**, or drag around it. Expect USD 36 and EUR 12 in that order and a mixed-currency message. Deselect one, confirm the result updates, then reopen the panel and check that the checkbox state persists. Drag around both **25.00** values and expect two entries. Click the live Quantity control, try the date, phone and ID samples, and check that a fictional sensitive or user-excluded field adds nothing. Try an empty selection and cancel a drag with Escape.
+
+Click **Currency labels** and check that CAD 25 and USD 40 remain distinct. Click the line beginning **Delivery 2026-12-11** and expect only **−8.50**. With a valid result displayed, toggle a checkbox before copying and confirm the clipboard contains the updated result. With entries in the list, start a selection and click **Clear numbers** to check that both the list and pending capture clear.
 
 1. Use **Add to Calculator** to select `$1,245.50` from the price paragraph and `$36.00` from the Unit total text field. Connect a second fixture tab and add `€18.75`. Check that the same three values appear in order across both tabs. Exercise worker suspension and confirm the list survives until Chrome is restarted.
 2. Clear the list, enter `36` and `12` manually, and check all operations. Expect sum **48**, average **24**, difference **24**, multiplication **432**, division **3**, percentage **300%**, and unit price **3**. Copy the percentage and paste it into an empty fixture text box to check the clipboard.

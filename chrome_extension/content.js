@@ -281,7 +281,7 @@
     return box.right > box.left && box.bottom > box.top ? box : null;
   }
 
-  function selectionCandidates(root, region, exclusions) {
+  function selectionCandidates(root, region, exclusions, includeFieldHint) {
     const candidates = [];
     let limited = false;
     let full = false;
@@ -354,7 +354,8 @@
         limited = true;
         return;
       }
-      add({ kind: "field", fieldType: field.type, value });
+      const hint = includeFieldHint ? [...fieldIdentifiers(field), ...fieldLabels(field)].join(" ").slice(0, 300) : "";
+      add({ kind: "field", fieldType: field.type, value, ...(hint && { hint }) });
     }
 
     function collectText(node, clip) {
@@ -434,7 +435,7 @@
     event.stopImmediatePropagation();
   }
 
-  function startSelection(exclusions, reply) {
+  function startSelection(exclusions, includeFieldHint, reply) {
     const host = document.createElement("div");
     host.setAttribute("data-form-helper-ui", "");
     host.setAttribute("aria-hidden", "true");
@@ -533,7 +534,7 @@
       try {
         const target = !isDrag && start.target?.isConnected && start.target === targetAt(x, y) ? start.target : null;
         const result = selectionCandidates(isDrag ? document.body : target,
-          isDrag ? rectangle(x, y) : null, exclusions);
+          isDrag ? rectangle(x, y) : null, exclusions, includeFieldHint);
         complete = { status: result.candidates.length ? "captured" : "empty", ...result };
       } catch {
         complete = { status: "unavailable" };
@@ -618,7 +619,7 @@
         return;
       }
       context = null;
-      cancel = startSelection(new Set(message.exclusions), result => {
+      cancel = startSelection(new Set(message.exclusions), message.includeFieldHint === true, result => {
         try { port.postMessage(result); } catch { /* The requester closed the port. */ }
       });
       stopSelection = cancel;

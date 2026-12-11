@@ -203,6 +203,8 @@ Implemented with a transient panel-to-worker-to-document port and a console-driv
 
 ### Phase 13 — Calculator Improvements
 
+Implemented. See [Phase 13 acceptance](PROGRESS.md#phase-13-acceptance) for automated results and pending native Chrome checks.
+
 - Add **Select Numbers** and route click and rectangle candidates into the existing session list. Validate numeric tokens with `parseNumber` and keep one serialized batch update subject to the existing 100-entry limit. Use nearby identifiers and field types to skip clearly recognizable phones, dates and identifiers as complete tokens, and provide manual entry for ambiguous values. Preserve capture order and repeated operands from distinct elements.
 - Add an inclusion checkbox to each entry. Pass included operands in list order to `calculate`, and retain add, edit, remove, clear, copy and all seven operations. Preserve currency markers on newly parsed values from any entry path. Show a clear error for a selection with conflicting explicit markers and let the user deselect entries to resolve it. Treat legacy amounts and undecorated numbers as unspecified, and refresh the marker when editing.
 - **Acceptance and checks.** Capture several prices and a number input, deselect one and verify ordered division and unit price. Exercise manual entry, the one-number menu flow, edit and removal, list limits, blank or invalid selection, phone and date samples, explicit mixed currency, zero divisors and real clipboard paste. Seed legacy entries and check selection and ordering across tabs and panel reopen.

@@ -87,7 +87,7 @@ button:enabled, select:enabled, summary { cursor: pointer; }
 button:enabled:hover { background: var(--button-hover, var(--inset)); }
 :where(button, input, select, textarea):disabled { opacity: .65; }
 
-button:where(#connect, #calculator-save, #reference-profile button:first-child, #reference-save-field,
+button:where(#connect, #calculator-capture, #calculator-save, #reference-profile button:first-child, #reference-save-field,
   #form-initial, #form-checkpoint button, #form-compare, #save-exclusions) {
   border-color: var(--primary);
   background: var(--primary-button);
@@ -274,6 +274,8 @@ main:focus-visible { outline-offset: -3px; }
 }
 
 #calculator-list li span { font-weight: 650; }
+#calculator-capture { margin-block-end: 8px; }
+#calculator-list label { display: inline-flex; align-items: baseline; gap: 6px; }
 #calculator-list li button { margin: 3px 0 3px 6px; }
 #calculator-list li button, #reference-fields button { min-block-size: 30px; padding-block: 3px; }
 
