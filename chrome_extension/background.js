@@ -1,7 +1,8 @@
 import {
   CALCULATOR_LIMIT, DETAIL_PREFIX, PANEL_SECTION_KEY, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, getPanelChoices,
-  getTheme, isComparisonId, isFormId, parseExclusions, prepareLocalStorage, referenceText, removeFormSession, removePage, resetPageResults,
-  saveExclusions, savePanelChoice, saveTheme, setCalculatorEntries, setFormSession, setPage, withoutReferenceDraft
+  getConnectedDocuments, getQuickActions, getTheme, isComparisonId, isFormId, parseExclusions, prepareLocalStorage,
+  referenceText, removeFormSession, removePage, resetPageResults,
+  saveExclusions, savePanelChoice, saveQuickActions, saveTheme, setCalculatorEntries, setFormSession, setPage, withoutReferenceDraft
 } from "./storage.js";
 import { MAX_NUMBER_TEXT, capturedNumbers, parseNumber } from "./features/calculator.js";
 import { getReferenceCaptureTarget, getReferenceView, updateReferences } from "./features/references.js";
@@ -12,6 +13,7 @@ import { comparisonView, getDetailedComparison, readFormDifferences, updateFormD
 const CALCULATOR_MENU = "add-to-calculator";
 const REFERENCE_MENU = "save-reference";
 const VERIFY_MENU = "verify-reference";
+const selectionActions = new Set([CALCULATOR_MENU, REFERENCE_MENU, VERIFY_MENU]);
 const panelUrl = chrome.runtime.getURL("sidepanel.html");
 const comparisonUrl = chrome.runtime.getURL("comparison.html");
 const PAGE_REPLY_LIMIT = 3000;
@@ -43,6 +45,14 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type === "quick-action") {
+    if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id)
+      || !sender.documentId || typeof sender.url !== "string"
+      || !Number.isSafeInteger(message.id) || message.id < 1
+      || !(selectionActions.has(message.action) || message.action === "copy")) return;
+    enqueue(() => handleQuickAction(message, sender)).then(respond, () => respond({ status: "error" }));
+    return true;
+  }
   if (message?.type === "comparison-read" && sender.id === chrome.runtime.id && sender.frameId === 0
     && Number.isInteger(sender.tab?.id) && isComparisonId(message.id)
     && (sender.url === comparisonUrl || sender.url === comparisonUrl + "#" + message.id)) {
@@ -62,6 +72,12 @@ async function handlePanelMessage(message, sender) {
       return { status: "ok", theme: await getTheme() };
     case "save-theme":
       return { status: await saveTheme(message.theme) ? "ok" : "invalid" };
+    case "read-quick-actions":
+      return { status: "ok", enabled: await getQuickActions() };
+    case "save-quick-actions":
+      if (!await saveQuickActions(message.enabled)) return { status: "invalid" };
+      await refreshQuickActions();
+      return { status: "ok" };
     case "read-panel-choices":
       return { status: "ok", ...await getPanelChoices() };
     case "save-panel-choice": {
@@ -86,6 +102,7 @@ async function handlePanelMessage(message, sender) {
         return { status: "ok", exclusions };
       }
       await saveExclusions(exclusions);
+      await refreshQuickActions();
       return { status: "ok", exclusions };
     }
     case "clear-data":
@@ -472,6 +489,8 @@ async function connectPage({ id: tabId, url }) {
   const previous = await getPage(tabId);
   if (previous?.documentId !== documentId) await removeFormSession(tabId);
   await setPage(tabId, previous?.documentId === documentId ? withoutReferenceDraft(previous) : { documentId, result: null });
+  const quickActions = await quickActionsSettings();
+  if (quickActions) await sendToPage(tabId, documentId, { type: "quick-actions-settings", quickActions });
   return { status: "connected", result: null };
 }
 
@@ -491,10 +510,47 @@ async function sendToPage(tabId, documentId, message) {
   }
 }
 
+async function quickActionsSettings() {
+  try {
+    return await getQuickActions() ? await getExclusions() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function refreshQuickActions() {
+  const quickActions = await quickActionsSettings();
+  const documents = await getConnectedDocuments();
+  await Promise.all(documents.map(({ tabId, documentId }) =>
+    sendToPage(tabId, documentId, { type: "quick-actions-settings", quickActions })));
+}
+
+function selectionLimit(action) {
+  return action === CALCULATOR_MENU ? MAX_NUMBER_TEXT : REFERENCE_TEXT_LIMIT;
+}
+
+async function handleQuickAction({ id, action }, sender) {
+  const tabId = sender.tab.id;
+  const page = await getPage(tabId);
+  if (page?.documentId !== sender.documentId || !await getQuickActions()) return { status: "unavailable" };
+  const exclusions = await getExclusions().catch(() => null);
+  const reply = await sendToPage(tabId, page.documentId, {
+    type: "read-quick-action", id, action, pageUrl: sender.url, exclusions,
+    maxLength: selectionLimit(action), includeHints: action === VERIFY_MENU
+  });
+  if (action !== "copy") {
+    await applyCapturedSelection(page, tabId, action, reply);
+  } else {
+    const result = reply?.status === "copied" ? "quick-copied"
+      : reply?.result === "excluded" ? "excluded" : "quick-copy-unavailable";
+    if (result !== page.result) await setPage(tabId, { ...page, result });
+  }
+  return { status: "ok" };
+}
+
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  const reference = info.menuItemId === REFERENCE_MENU;
-  const verify = info.menuItemId === VERIFY_MENU;
-  if ((!reference && !verify && info.menuItemId !== CALCULATOR_MENU) || !Number.isInteger(tab?.id)) return;
+  const action = info.menuItemId;
+  if (!selectionActions.has(action) || !Number.isInteger(tab?.id)) return;
   const tabId = tab.id;
   const mainFrame = info.frameId === 0 || (info.frameId === undefined && info.frameUrl === undefined);
   const pageUrl = mainFrame && typeof info.pageUrl === "string" ? info.pageUrl : null;
@@ -503,35 +559,41 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     if (!page) return;
     // An invalid source or unreadable rules still consume the pending gesture.
     const exclusions = pageUrl ? await getExclusions().catch(() => null) : null;
-    const maxLength = reference || verify ? REFERENCE_TEXT_LIMIT : MAX_NUMBER_TEXT;
     const reply = await sendToPage(tabId, page.documentId, {
-      type: "read-selection", pageUrl, exclusions, maxLength, includeHints: verify
+      type: "read-selection", pageUrl, exclusions, maxLength: selectionLimit(action), includeHints: action === VERIFY_MENU
     });
-    let result = reply?.result === "excluded" ? "excluded" : "unknown";
-    if (reply?.result === "page-text" || reply?.result === "field") {
-      const text = reply.text;
-      if (typeof text !== "string" || text.length > maxLength) {
-        result = reference ? "reference-invalid" : verify ? "verification-invalid" : "calculator-invalid";
-      } else if (!matchesSelection(text, info, maxLength)) {
-        result = "unknown";
-      } else if (reference) {
-        const value = referenceText(text);
-        if (!value?.trim()) result = "reference-invalid";
-        else {
-          await setPage(tabId, { ...page, result: "reference-staged", referenceDraft: { id: crypto.randomUUID(), text: value } });
-          return;
-        }
-      } else if (verify) {
-        const checked = await addVerification(page, text, reply.hints).catch(() => ({ result: "verification-error" }));
-        await setPage(tabId, { ...page, ...checked });
-        return;
-      } else {
-        result = await captureNumber(text);
-      }
-    }
-    if (result !== page.result) await setPage(tabId, { ...page, result });
+    await applyCapturedSelection(page, tabId, action, reply, info);
   }).catch(() => {});
 });
+
+async function applyCapturedSelection(page, tabId, action, reply, menuInfo) {
+  const reference = action === REFERENCE_MENU;
+  const verify = action === VERIFY_MENU;
+  const maxLength = selectionLimit(action);
+  let result = reply?.result === "excluded" ? "excluded" : "unknown";
+  if (reply?.result === "page-text" || reply?.result === "field") {
+    const text = reply.text;
+    if (typeof text !== "string" || text.length > maxLength) {
+      result = reference ? "reference-invalid" : verify ? "verification-invalid" : "calculator-invalid";
+    } else if (menuInfo && !matchesSelection(text, menuInfo, maxLength)) {
+      result = "unknown";
+    } else if (reference) {
+      const value = referenceText(text);
+      if (!value?.trim()) result = "reference-invalid";
+      else {
+        await setPage(tabId, { ...page, result: "reference-staged", referenceDraft: { id: crypto.randomUUID(), text: value } });
+        return;
+      }
+    } else if (verify) {
+      const checked = await addVerification(page, text, reply.hints).catch(() => ({ result: "verification-error" }));
+      await setPage(tabId, { ...page, ...checked });
+      return;
+    } else {
+      result = await captureNumber(text);
+    }
+  }
+  if (result !== page.result) await setPage(tabId, { ...page, result });
+}
 
 function matchesSelection(text, info, limit) {
   // The browser payload only corroborates an already eligible DOM selection.

@@ -14,6 +14,8 @@
   const mappingIds = new WeakMap();
   let nextElementId = 0;
   let stopSelection;
+  let quickActions;
+  let nextQuickActionId = 0;
 
   function isMasked(element, style = element && getComputedStyle(element)) {
     if (!element) return false;
@@ -152,6 +154,267 @@
     const distinct = [...new Set(hints.map(hint => hint.trim()).filter(Boolean))];
     // A truncated hint list could hide a conflicting reference field.
     return { result, text, hints: distinct.length <= 10 && distinct.every(hint => hint.length <= 100) ? distinct : [] };
+  }
+
+  function configureQuickActions(identifiers) {
+    quickActions?.dispose();
+    quickActions = connectedUrl === location.href && Array.isArray(identifiers)
+      && identifiers.length <= 100 && identifiers.every(id => typeof id === "string" && id.length <= 100)
+      ? setupQuickActions(new Set(identifiers)) : undefined;
+  }
+
+  function setupQuickActions(exclusions) {
+    const textLimit = 1500;
+    const listeners = new AbortController();
+    const options = { capture: true, signal: listeners.signal };
+    const viewport = window.visualViewport;
+    const style = new CSSStyleSheet();
+    style.replaceSync(`
+      :host::before, :host::after { content: none !important; }
+      div { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 7px;
+        background: #20242e; color: white; box-shadow: 0 1px 5px #0007; }
+      button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+        color: inherit; background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
+      button:hover, button:focus-visible { background: #424a5e; border-color: currentColor; }
+      svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+    `);
+    let host;
+    let buttonListeners;
+    let selected;
+    let showFrame;
+    let pointerStart;
+
+    function dismiss() {
+      if (showFrame !== undefined) {
+        cancelAnimationFrame(showFrame);
+        showFrame = undefined;
+      }
+      pointerStart = undefined;
+      selected = undefined;
+      buttonListeners?.abort();
+      buttonListeners = undefined;
+      host?.remove();
+      host = undefined;
+    }
+
+    function sourceElement({ field, node }) {
+      return field ?? node.parentElement;
+    }
+
+    function eligible(source, control, rules) {
+      const element = sourceElement(source);
+      if (!element?.isConnected || element.getRootNode() !== document
+        || element.closest("[hidden], [data-form-helper-ui], " + editableSelector)
+        || getComputedStyle(element).visibility !== "visible"
+        || element.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false
+        || (control && isExcludedField(control, rules))) return false;
+      for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
+        if (isMasked(ancestor)) return false;
+      }
+      return true;
+    }
+
+    function currentSelection(record, rules, maxLength, includeHints) {
+      if (document.hidden || connectedUrl !== location.href || stopSelection || !host?.isConnected) {
+        return { result: "unknown" };
+      }
+      const { source, control, identifiers, text } = record;
+      const current = selectionSource(sourceElement(source));
+      if (!current || current.field !== source.field || current.node !== source.node
+        || current.start !== source.start || current.end !== source.end || selectionField(current) !== control
+        || (source.field && document.activeElement !== source.field && document.activeElement !== host)) {
+        return { result: "unknown" };
+      }
+      if (identifiers.some(id => rules.has(id)) || !eligible(current, control, rules)) return { result: "excluded" };
+      const type = current.field ? "field" : "page-text";
+      const fits = text.length <= maxLength;
+      const value = selectionReply(type, current, textLimit, includeHints && fits, control);
+      if (value.text !== text) return { result: "unknown" };
+      return fits ? value : { result: type };
+    }
+
+    function scheduleShow(event, target, startTarget) {
+      if (!event.isTrusted || stopSelection || event.composedPath().includes(host)) return;
+      // Let Chrome finish updating the native range or field offsets first.
+      if (showFrame !== undefined) cancelAnimationFrame(showFrame);
+      showFrame = requestAnimationFrame(() => {
+        showFrame = undefined;
+        show(target, startTarget);
+      });
+    }
+
+    function show(target, startTarget) {
+      if (stopSelection || document.hidden) return;
+      dismiss();
+      if (connectedUrl !== location.href) {
+        disconnect();
+        return;
+      }
+      const source = highlightedSource(target) ?? highlightedSource(startTarget);
+      if (!source) return;
+      const control = selectionField(source);
+      if ((source.field && source.field !== document.activeElement) || !eligible(source, control, exclusions)) return;
+      const { text } = selectionReply(source.field ? "field" : "page-text", source, textLimit);
+      if (!text?.trim()) return;
+      const box = source.field ? source.field.getBoundingClientRect()
+        : document.getSelection().getRangeAt(0).getBoundingClientRect();
+      const left = viewport?.offsetLeft ?? 0;
+      const top = viewport?.offsetTop ?? 0;
+      const right = left + (viewport?.width ?? document.documentElement.clientWidth);
+      const bottom = top + (viewport?.height ?? document.documentElement.clientHeight);
+      const anchor = intersect(box, { left, top, right, bottom });
+      if (!anchor) return;
+
+      host = document.createElement("div");
+      host.setAttribute("data-form-helper-ui", "");
+      for (const [key, value] of Object.entries({
+        all: "initial", position: "fixed", top: "0", left: "0", display: "block",
+        "max-width": Math.floor(right - left) + "px", "z-index": "2147483647",
+        "pointer-events": "auto", "user-select": "none"
+      })) host.style.setProperty(key, value, "important");
+      const shadow = host.attachShadow({ mode: "closed" });
+      shadow.adoptedStyleSheets = [style];
+      const bar = document.createElement("div");
+      bar.setAttribute("role", "group");
+      bar.setAttribute("aria-label", "Form Helper quick actions");
+      buttonListeners = new AbortController();
+      for (const [action, label, path] of [
+        ["add-to-calculator", "Add to Calculator", "M5 2h14v20H5zM8 6h8M8 11h3m2 0h3m-8 4h3m2 0h3m-8 4h3m2 0h3"],
+        ["save-reference", "Save as Reference", "M6 3h12v18l-6-4-6 4z"],
+        ["verify-reference", "Verify Against Reference", "M3 12l6 6L21 6"],
+        ["copy", "Copy", "M8 8h12v13H8zM16 8V3H4v13h4"]
+      ]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.title = label;
+        button.setAttribute("aria-label", label);
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("aria-hidden", "true");
+        const icon = document.createElementNS(svg.namespaceURI, "path");
+        icon.setAttribute("d", path);
+        svg.append(icon);
+        button.append(svg);
+        button.addEventListener("click", event => activate(event, action), { signal: buttonListeners.signal });
+        bar.append(button);
+      }
+      shadow.append(bar);
+      document.documentElement.append(host);
+      const menu = host.getBoundingClientRect();
+      if (!menu.width || !menu.height || menu.width > right - left || menu.height > bottom - top) {
+        dismiss();
+        return;
+      }
+      const x = Math.min(anchor.left, right - menu.width);
+      const spaceBelow = bottom - anchor.bottom;
+      const spaceAbove = anchor.top - top;
+      const y = spaceBelow >= menu.height + 6 || spaceBelow >= spaceAbove
+        ? Math.min(anchor.bottom + 6, bottom - menu.height)
+        : Math.max(anchor.top - menu.height - 6, top);
+      host.style.setProperty("left", x + "px", "important");
+      host.style.setProperty("top", y + "px", "important");
+      selected = { source, control, text, firstButton: bar.firstElementChild, identifiers: control ? fieldIdentifiers(control) : [] };
+    }
+
+    function highlightedSource(target) {
+      const source = target instanceof Element && selectionSource(target);
+      return source && Number.isInteger(source.start) && Number.isInteger(source.end) && source.start < source.end
+        ? source : null;
+    }
+
+    async function activate(event, action) {
+      event.stopPropagation();
+      if (!event.isTrusted || !selected || selected.pending) return;
+      const record = selected;
+      if (currentSelection(record, exclusions, textLimit).text === undefined) {
+        dismiss();
+        return;
+      }
+      const id = ++nextQuickActionId;
+      record.pending = { id, action };
+      try {
+        await chrome.runtime.sendMessage({ type: "quick-action", id, action });
+      } catch {
+        // A closed worker or disconnected extension cannot accept this gesture.
+      } finally {
+        if (selected === record) dismiss();
+      }
+    }
+
+    async function read({ id, action, pageUrl, exclusions: identifiers, maxLength, includeHints }) {
+      const pending = selected?.pending;
+      if (!pending || pending.used || pending.id !== id || pending.action !== action || pageUrl !== connectedUrl) {
+        return { result: "unknown" };
+      }
+      pending.used = true;
+      if (!Array.isArray(identifiers) || !Number.isInteger(maxLength) || maxLength < 1 || maxLength > textLimit) {
+        return { result: "unknown" };
+      }
+      const result = currentSelection(selected, new Set(identifiers), maxLength, includeHints === true);
+      if (action !== "copy" || typeof result.text !== "string") return result;
+      try {
+        await navigator.clipboard.writeText(result.text);
+        return { status: "copied" };
+      } catch {
+        return { status: "copy-unavailable" };
+      }
+    }
+
+    window.addEventListener("pointerdown", event => {
+      if (!event.isTrusted) return;
+      const path = event.composedPath();
+      if (path.includes(host)) {
+        event.preventDefault();
+        return;
+      }
+      dismiss();
+      if (!stopSelection && event.isPrimary && event.button === 0) {
+        pointerStart = { id: event.pointerId, target: path[0] };
+      }
+    }, options);
+    window.addEventListener("pointerup", event => {
+      if (!event.isTrusted || !event.isPrimary || event.button !== 0 || !pointerStart
+        || pointerStart.id !== event.pointerId) return;
+      const { target } = pointerStart;
+      pointerStart = undefined;
+      scheduleShow(event, event.composedPath()[0], target);
+    }, options);
+    window.addEventListener("keyup", event => {
+      if ((event.shiftKey && /^(Arrow|Home|End|Page)/.test(event.key))
+        || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a")) scheduleShow(event, document.activeElement);
+    }, options);
+    window.addEventListener("keydown", event => {
+      if (event.key === "Escape") dismiss();
+      if (selected && event.isTrusted && event.key === "Tab" && !event.shiftKey
+        && !event.ctrlKey && !event.altKey && !event.metaKey && !event.composedPath().includes(host)) {
+        if (currentSelection(selected, exclusions, textLimit).text === undefined) {
+          dismiss();
+          return;
+        }
+        event.preventDefault();
+        selected.firstButton.focus({ preventScroll: true });
+      }
+    }, options);
+    document.addEventListener("selectionchange", () => {
+      if (selected && currentSelection(selected, exclusions, textLimit).text === undefined) dismiss();
+    }, options);
+    document.addEventListener("focusin", event => {
+      if (selected && event.target !== host && event.target !== selected.source.field) dismiss();
+    }, options);
+    for (const event of ["contextmenu", "input", "pointercancel", "scroll", "resize", "blur"]) {
+      window.addEventListener(event, dismiss, { signal: listeners.signal, capture: event !== "blur" });
+    }
+    document.addEventListener("visibilitychange", dismiss, options);
+    function pageChanged() {
+      if (connectedUrl !== location.href) disconnect();
+      else dismiss();
+    }
+    window.addEventListener("popstate", pageChanged, options);
+    window.addEventListener("hashchange", pageChanged, options);
+    window.navigation?.addEventListener("currententrychange", pageChanged, options);
+    viewport?.addEventListener("scroll", dismiss, options);
+    viewport?.addEventListener("resize", dismiss, options);
+    return { dismiss, read, dispose() { listeners.abort(); dismiss(); } };
   }
 
   function elementId(element, signature = "", ids = elementIds) {
@@ -720,6 +983,7 @@
         return;
       }
       context = null;
+      quickActions?.dismiss();
       const options = {
         includeFieldHint: message.includeFieldHint === true,
         preserveTextSpacing: message.preserveTextSpacing === true,
@@ -738,6 +1002,7 @@
   function disconnect(event) {
     stopSelection?.(event);
     connectedUrl = undefined;
+    configureQuickActions(null);
     context = null;
     document.removeEventListener("contextmenu", rememberContext, true);
     window.removeEventListener("pagehide", disconnect);
@@ -758,6 +1023,7 @@
           document.addEventListener("contextmenu", rememberContext, true);
           window.addEventListener("pagehide", disconnect, { once: true });
         }
+        configureQuickActions(null);
         respond({ status: "connected" });
         break;
       case "disconnect":
@@ -772,6 +1038,19 @@
         if (connectedUrl !== location.href) disconnect();
         respond(checkSelection(message.pageUrl, message.exclusions, message.maxLength, message.includeHints === true));
         break;
+      case "quick-actions-settings":
+        if (connectedUrl !== location.href) disconnect();
+        else configureQuickActions(message.quickActions);
+        respond({ status: connectedUrl ? "connected" : "disconnected" });
+        break;
+      case "read-quick-action":
+        if (connectedUrl !== location.href) disconnect();
+        if (!quickActions) {
+          respond({ result: "unknown" });
+          break;
+        }
+        quickActions.read(message).then(respond, () => respond({ result: "unknown" }));
+        return true;
       case "list-forms":
       case "read-form":
       case "detect-fields":

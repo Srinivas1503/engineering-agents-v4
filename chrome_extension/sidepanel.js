@@ -1,5 +1,5 @@
 import {
-  DEFAULT_PANEL_SECTION, EXCLUSIONS_KEY, MAX_EXCLUSIONS_TEXT, PAGE_PREFIX, PANEL_SECTION_KEY, THEME_KEY
+  DEFAULT_PANEL_SECTION, EXCLUSIONS_KEY, MAX_EXCLUSIONS_TEXT, PAGE_PREFIX, PANEL_SECTION_KEY, QUICK_ACTIONS_KEY, THEME_KEY
 } from "./storage.js";
 import { calculatorErrors, setupCalculator } from "./features/calculator.js";
 import { setupReferences } from "./features/references.js";
@@ -54,6 +54,9 @@ const settingsStatus = document.querySelector("#settings-status");
 const exclusionsInput = document.querySelector("#exclusions");
 const saveButton = document.querySelector("#save-exclusions");
 const clearButton = document.querySelector("#clear-data");
+const quickActionsToggle = document.querySelector("#quick-actions-enabled");
+let quickActionsSaving = false;
+let quickActionsRequest = 0;
 const windowId = (await chrome.windows.getCurrent()).id;
 const closePanel = document.querySelector("#close-panel");
 const panelStatus = document.querySelector("#panel-status");
@@ -139,10 +142,12 @@ async function refreshPage(type = "page-status") {
     "verification-added": "Result added to Verification.",
     "verification-invalid": "Select nonempty text of up to 1,500 characters.",
     "verification-full": "The checklist is full. Remove a result before verifying another value.",
-    "verification-error": "Could not verify the selection. Check the active reference profile."
+    "verification-error": "Could not verify the selection. Check the active reference profile.",
+    "quick-copied": "Selection copied.",
+    "quick-copy-unavailable": "Could not copy with Quick Actions. Use Chrome’s Copy command on the highlighted content."
   };
   const status = {
-    connected: "Connected. Select a number and right-click to add it to Calculator.",
+    connected: "Connected. Highlight text or a supported form value to use page actions.",
     disconnected: "Open Form Helper from the toolbar on this tab, then connect.",
     unavailable: "There is no active page to connect to.",
     "unsupported-page": "Chrome blocks access to this page. Switch to the local test file or a regular webpage.",
@@ -192,6 +197,25 @@ function setSettingsBusy(busy) {
   saveButton.disabled = busy;
   clearButton.disabled = busy;
 }
+
+async function refreshQuickActions() {
+  if (quickActionsSaving) return;
+  const request = ++quickActionsRequest;
+  const reply = await send({ type: "read-quick-actions" });
+  if (request !== quickActionsRequest || reply.status !== "ok") return;
+  quickActionsToggle.checked = reply.enabled;
+  quickActionsToggle.disabled = false;
+}
+
+quickActionsToggle.addEventListener("change", async () => {
+  quickActionsSaving = true;
+  quickActionsRequest++;
+  quickActionsToggle.disabled = true;
+  const reply = await send({ type: "save-quick-actions", enabled: quickActionsToggle.checked });
+  quickActionsSaving = false;
+  settingsStatus.textContent = reply.status === "ok" ? "Quick Actions preference saved." : "Could not save the Quick Actions preference.";
+  await refreshQuickActions();
+});
 
 document.querySelector("#exclusions-form").addEventListener("submit", async event => {
   event.preventDefault();
@@ -276,6 +300,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     refreshExclusions(changes[EXCLUSIONS_KEY].newValue === undefined);
   }
   if (area === "local" && Object.hasOwn(changes, THEME_KEY)) refreshTheme();
+  if (area === "local" && Object.hasOwn(changes, QUICK_ACTIONS_KEY)) refreshQuickActions();
 });
 
 setSettingsBusy(true);
@@ -301,7 +326,7 @@ const restoreSection = initialChoices.then(reply => {
 });
 const [resetCalculator] = await Promise.all([
   setupCalculator(send, initialChoices, () => ({ windowId, tabId: activeTabId })),
-  refreshPage(), refreshExclusions(), referencePanel.refresh(),
+  refreshPage(), refreshExclusions(), refreshQuickActions(), referencePanel.refresh(),
   verificationPanel.refresh(), restoreSection
 ]);
 connectButton.disabled = false;

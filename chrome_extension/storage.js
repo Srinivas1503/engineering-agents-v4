@@ -1,4 +1,5 @@
 export const EXCLUSIONS_KEY = "fieldExclusions";
+export const QUICK_ACTIONS_KEY = "quickActionsEnabled";
 export const THEME_KEY = "panelTheme";
 export const PANEL_SECTION_KEY = "panelSection";
 export const CALCULATOR_OPERATION_KEY = "calculatorOperation";
@@ -25,7 +26,8 @@ export const MAX_EXCLUSIONS_TEXT = MAX_EXCLUSIONS * (MAX_IDENTIFIER + 2) - 2;
 const validResults = new Set([
   "page-text", "field", "excluded", "unknown", "calculator-added", "calculator-invalid",
   "calculator-range", "calculator-full", "calculator-error", "reference-staged", "reference-invalid",
-  "verification-added", "verification-invalid", "verification-full", "verification-error"
+  "verification-added", "verification-invalid", "verification-full", "verification-error",
+  "quick-copied", "quick-copy-unavailable"
 ]);
 const verificationReasons = {
   exact: "matched", normalized: "matched", different: "mismatched",
@@ -93,6 +95,19 @@ export async function saveTheme(theme) {
   if (!isTheme(theme)) return false;
   await prepareLocalStorage();
   await chrome.storage.local.set({ [THEME_KEY]: theme });
+  return true;
+}
+
+export async function getQuickActions() {
+  await prepareLocalStorage();
+  const { [QUICK_ACTIONS_KEY]: enabled = true } = await chrome.storage.local.get(QUICK_ACTIONS_KEY);
+  return enabled === true;
+}
+
+export async function saveQuickActions(enabled) {
+  if (typeof enabled !== "boolean") return false;
+  await prepareLocalStorage();
+  await chrome.storage.local.set({ [QUICK_ACTIONS_KEY]: enabled });
   return true;
 }
 
@@ -413,6 +428,12 @@ export function removeFormSession(tabId) {
 function pageEntries(entries) {
   return Object.entries(entries).filter(([key, page]) =>
     /^page:\d+$/.test(key) && typeof page?.documentId === "string" && page.documentId);
+}
+
+export async function getConnectedDocuments() {
+  return pageEntries(await chrome.storage.session.get(null)).map(([key, page]) => ({
+    tabId: Number(key.slice(PAGE_PREFIX.length)), documentId: page.documentId
+  }));
 }
 
 export async function resetPageResults() {
