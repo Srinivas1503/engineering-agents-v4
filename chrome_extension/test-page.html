@@ -23,6 +23,7 @@
       <p>Phone: +1 202-555-0143</p>
       <p>City: Example Bay</p>
       <p>Reference: 0042</p>
+      <p>Customer codes: <strong>0042</strong> <span>0081</span></p>
       <pre>  0042  Example Lane
 Unit  07</pre>
     </section>
@@ -94,6 +95,15 @@ Unit  07</pre>
         <label>Card number <input name="payment_number" autocomplete="cc-number" value="0000 0000 0000 0000"></label>
         <label>Security code <input name="payment_code" value="000"></label>
         <label>Masked sample <input name="masked_sample" style="-webkit-text-security: disc" value="0042"></label>
+        <input type="hidden" name="hidden_sample" value="8888">
+        <label style="-webkit-text-security: disc">Masked parent
+          <input name="masked_parent_sample" style="-webkit-text-security: none" value="9999">
+        </label>
+        <fieldset>
+          <legend>One-time code</legend>
+          <label>First digit <input name="digit_1" value="0"></label>
+          <label>Second digit <input name="digit_2" value="0"></label>
+        </fieldset>
         <label>Attachment <input type="file"></label>
       </form>
     </section>
@@ -106,7 +116,7 @@ Unit  07</pre>
         <label>Surname <input name="family_name" autocomplete="family-name" value="Example"></label>
         <label>Mobile <input type="tel" name="mobile" autocomplete="tel" value="202-555-0143"></label>
         <label>PIN Code <input name="postal_pin" autocomplete="postal-code" value="00420"></label>
-        <label>Province <input name="province" autocomplete="address-level1" value="Example State"></label>
+        <label id="province-field">Province <input name="province" autocomplete="address-level1" value="Example State"></label>
         <label>Security PIN <input name="security_pin" value="0000"></label>
       </form>
     </section>
@@ -116,6 +126,9 @@ Unit  07</pre>
       <p>Use these controls to replace elements at the same URL when testing snapshot identity.</p>
       <button id="replace-reference" type="button">Replace first Reference field</button>
       <button id="replace-order" type="button">Replace order form</button>
+      <button id="toggle-province" type="button">Hide or show Province</button>
+      <button id="toggle-duplicate-province" type="button">Add or remove duplicate Province</button>
+      <button id="change-order-values" type="button">Load comparison changes</button>
       <p id="replacement-status" role="status"></p>
     </section>
   </main>
@@ -130,6 +143,37 @@ Unit  07</pre>
         document.getElementById("replacement-status").textContent = message;
       });
     }
+    const fixtureStatus = document.getElementById("replacement-status");
+    const province = document.getElementById("province-field");
+    document.getElementById("toggle-province").addEventListener("click", () => {
+      province.hidden = !province.hidden;
+      fixtureStatus.textContent = province.hidden ? "Province hidden." : "Province visible.";
+    });
+    document.getElementById("toggle-duplicate-province").addEventListener("click", () => {
+      const duplicate = document.getElementById("duplicate-province");
+      if (duplicate) {
+        duplicate.remove();
+        fixtureStatus.textContent = "Duplicate Province removed.";
+      } else {
+        const copy = province.cloneNode(true);
+        copy.id = "duplicate-province";
+        copy.hidden = false;
+        province.after(copy);
+        fixtureStatus.textContent = "Duplicate Province added.";
+      }
+    });
+    document.getElementById("change-order-values").addEventListener("click", () => {
+      const order = document.getElementById("order-form");
+      order.elements.namedItem("customer_name").value = "";
+      order.elements.namedItem("quantity").value = "7";
+      order.elements.namedItem("gift").checked = true;
+      order.elements.namedItem("notes").value = [
+        "Fixture note for the changed order.",
+        "This longer sentence should wrap in a narrow comparison without losing its original line breaks.",
+        "<example>Markup stays literal.</example>"
+      ].join("\n");
+      fixtureStatus.textContent = "Fictional comparison changes loaded.";
+    });
   </script>
 </body>
 </html>

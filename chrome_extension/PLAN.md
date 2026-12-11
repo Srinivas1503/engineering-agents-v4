@@ -1,6 +1,6 @@
 # Form Helper implementation plan
 
-[REQUIREMENTS.md](REQUIREMENTS.md) defines the baseline. Follow the [v1.2.0 plan](#v120-implementation-plan) for current work. The earlier sections document Phases 1–10, including the five-module layout of those releases. Implement one phase at a time when requested and record actual test results in [PROGRESS.md](PROGRESS.md).
+[REQUIREMENTS.md](REQUIREMENTS.md) defines the baseline. Phases 11–19 are complete and Form Helper v1.2.0 is released. The [v1.2.0 plan](#v120-implementation-plan) records the four-module implementation, and the earlier sections preserve the plans for Phases 1–10. [Release record](PROGRESS.md#version-120-release)
 
 ## Proposed project structure
 
@@ -203,7 +203,7 @@ Implemented with a transient panel-to-worker-to-document port and a console-driv
 
 ### Phase 13 — Calculator Improvements
 
-Implemented. See [Phase 13 acceptance](PROGRESS.md#phase-13-acceptance) for automated results and pending native Chrome checks.
+Implemented. See [Phase 13 acceptance](PROGRESS.md#phase-13-acceptance) for the implementation and automated results, and the [release record](PROGRESS.md#version-120-release) for native acceptance.
 
 - Add **Select Numbers** and route click and rectangle candidates into the existing session list. Validate numeric tokens with `parseNumber` and keep one serialized batch update subject to the existing 100-entry limit. Use nearby identifiers and field types to skip clearly recognizable phones, dates and identifiers as complete tokens, and provide manual entry for ambiguous values. Preserve capture order and repeated operands from distinct elements.
 - Add an inclusion checkbox to each entry. Pass included operands in list order to `calculate`, and retain add, edit, remove, clear, copy and all seven operations. Preserve currency markers on newly parsed values from any entry path. Show a clear error for a selection with conflicting explicit markers and let the user deselect entries to resolve it. Treat legacy amounts and undecorated numbers as unspecified, and refresh the marker when editing.
@@ -219,7 +219,7 @@ Implemented. Direct capture previews stay on the initiating port and apply throu
 
 ### Phase 15 — Verification Mapping and Bulk Verification
 
-Phase 15 is implemented. Temporary confirmations and point-in-time results use document-local control identities for one working form per tab. Reusable mappings are explicitly saved for a unique page and form context and validated on reuse. See [Phase 15 bulk verification and overview](PROGRESS.md#phase-15-bulk-verification-and-overview) for test results and pending Chrome checks.
+Phase 15 is implemented. Temporary confirmations and point-in-time results use document-local control identities for one working form per tab. Reusable mappings are explicitly saved for a unique page and form context and validated on reuse. See [Phase 15 bulk verification and overview](PROGRESS.md#phase-15-bulk-verification-and-overview) for the implementation and automated results.
 
 - Discover eligible fields and current values from one explicitly chosen form on demand. Reuse label and standard control readers and use bounded ARIA, name, ID and semantic attributes as hints. Add a small alias table for the specified names, phone, postal code and state. Show suggestions separately from confirmed mappings, even for a single unambiguous suggestion. Allow confirm, edit, reject, remove and manual mapping with the Phase 12 field picker. Keep full, first and last names distinct. Allow multiple webpage fields to map to one reference field. Never use matching values as evidence for a mapping.
 - Save only confirmed associations on explicit request. Use an origin and a stable, sufficiently specific form context built from structural attributes. Avoid raw URL queries, fragments and customer record identifiers. Document-local IDs stay in session records. Reloaded pages resolve saved descriptors to unique fields in a unique form, then resolve reference keys against the active profile. Missing fields, duplicate identifiers, incompatible control types and ambiguous forms or reference keys remain unresolved. Offer deletion and skip saving when a safe, reusable form context is unavailable.
@@ -253,6 +253,8 @@ Implemented for mapped verification, both Form Differences views, and the connec
 
 ### Phase 19 — Integration and Regression Testing
 
+Functional review and mocked regressions are recorded in [Phase 19 integration review](PROGRESS.md#phase-19-integration-review). The release approver reported that required native Chrome acceptance passed. [Release record](PROGRESS.md#version-120-release)
+
 - Extend `test-page.html` with focused fictional cases as needed, including nested and repeated values, hidden and masked text, live values different from attributes, mixed currencies, date and phone text, postal versus secret PIN, and missing or ambiguous mappings. Reuse the fixture’s second form, replacement controls and native local submission. Update README with current four-module usage, limitations, data lifetimes and the native Chrome checklist.
 - Run dependency-free assertions where practical for capture eligibility and geometry, parsing and operand order, mappings and coverage, comparison rows, storage validation, stale request rejection and reset scope. Use mocked Chrome and DOM APIs for state and sender validation. Audit manifest resources and permissions, trusted storage, safe rendering, read-only behavior, and the removal of Scroll Map runtime and test references.
 - Run the phase checks in unpacked Chrome with the local fixture and file URL permission. Cover all four modules and all three native menu actions, clipboard, pointer and keyboard interaction, profile and mapping persistence, native theme and close/reopen behavior, two windows, same-URL replacements, restricted pages, worker suspension and full browser restart. Compare native fixture submission with the extension enabled and disabled. Test a v1.1.0 data set and full data clearing.
@@ -266,3 +268,9 @@ Implemented for mapped verification, both Form Differences views, and the connec
 | Visibility and privacy | Clipping, overlays and transformed layouts can make geometric selection approximate. Bounded extraction may leave out offscreen or oversized material. Sensitive-field detection depends on provenance and metadata. Sensitive data rendered as ordinary text may be indistinguishable from other visible text. |
 | Identity and coverage | Document-local IDs change after reload or replacement. Cross-visit reuse depends on stable, unique form and field descriptors. Forms with little metadata may need manual mapping again. Legacy calculator entries lack a recoverable currency marker. |
 | Lifecycle and access | Verify close API availability, owner teardown, detail-tab expiry and source navigation with real Chrome. Extension reloads or upgrades may require reconnecting an already open page so the current content script is used. Browser and worker restarts have different storage lifetimes. Manual Chrome checks are required to establish these behaviors. |
+
+### v1.2.0 release gate
+
+**Complete on 2026-12-11.** The release approver reported that the required native Chrome acceptance tests passed. The manifest now declares v1.2.0. The [release record](PROGRESS.md#version-120-release) separates that report from the final automated results. The [readiness matrix](PROGRESS.md#v120-final-release-readiness-review) preserves the evidence and outstanding checks as recorded before approval.
+
+For future changes, rerun the affected cases in the [native Chrome checklist](README.md#final-manual-acceptance-checklist) and the automated regression checks. Record the browser version, URL scheme and observed results of each new run.
