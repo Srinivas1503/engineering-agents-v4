@@ -32,7 +32,7 @@ const verificationReasons = {
 };
 
 const panelChoices = {
-  [PANEL_SECTION_KEY]: new Set([DEFAULT_PANEL_SECTION, "references", "verification", "differences", "scroll-map"]),
+  [PANEL_SECTION_KEY]: new Set([DEFAULT_PANEL_SECTION, "references", "verification", "differences"]),
   [CALCULATOR_OPERATION_KEY]: new Set([
     DEFAULT_CALCULATOR_OPERATION, "average", "difference", "multiply", "divide", "percentage", "unit-price"
   ])
@@ -41,10 +41,15 @@ const panelChoices = {
 export async function getPanelChoices() {
   const keys = Object.keys(panelChoices);
   const stored = await chrome.storage.session.get(keys);
-  const section = stored[PANEL_SECTION_KEY];
+  const savedSection = stored[PANEL_SECTION_KEY];
+  const section = panelChoices[PANEL_SECTION_KEY].has(savedSection) ? savedSection : DEFAULT_PANEL_SECTION;
+  if (savedSection !== undefined && savedSection !== section) {
+    // Repair obsolete choices without making the fallback depend on a successful write.
+    await savePanelChoice(PANEL_SECTION_KEY, section).catch(() => {});
+  }
   const operation = stored[CALCULATOR_OPERATION_KEY];
   return {
-    section: panelChoices[PANEL_SECTION_KEY].has(section) ? section : DEFAULT_PANEL_SECTION,
+    section,
     operation: panelChoices[CALCULATOR_OPERATION_KEY].has(operation) ? operation : DEFAULT_CALCULATOR_OPERATION
   };
 }

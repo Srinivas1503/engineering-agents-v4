@@ -208,3 +208,46 @@ Release sign-off is blocked on native Chrome acceptance. The original five modul
 Reran the integrated suite and expanded coverage for mixed standard form controls. **628 assertions passed** using the actual extension code with mocked Chrome APIs and fictional DOM data. The additional integration checks exercised number, textarea, checkbox, radio and dropdown values through the content script and worker, including compare against checkpoint, deletion and reset. The suite also checked all five modules, all three capture actions and excluded-field value reads, theme and panel state, storage lifetimes and isolation, worker replacement, map cleanup, and static markup and source constraints. The manifest and dependency footprint are unchanged.
 
 Native Chrome was not tested in this review. The [final manual acceptance checklist](README.md#final-manual-acceptance-checklist) covers unpacked installation, real capture and clipboard handling, actual layout and keyboard use, OS theme changes, native close and toolbar reopening across windows and versions, worker and browser lifecycles, existing saved data, exclusions, and equivalent fixture submission with the extension enabled and disabled. Record the browser version, environment and result before release sign-off.
+
+## v1.2.0 planning review
+
+Planning completed on 2026-12-11. Reviewed AGENTS.md, REQUIREMENTS.md, ENHANCEMENTS.md, ENHANCEMENTS_V2.md, the existing PLAN.md and PROGRESS.md, and README.md. Inspected the v1.1.0 manifest, worker, content script, storage, native side panel, feature modules and fictional fixture. The [v1.2.0 implementation plan](PLAN.md#v120-implementation-plan) records the phase order, reuse points, acceptance checks and specification decisions. The [v1.1.0 release entry](#version-110-release) retains its separate acceptance record.
+
+| Phase | Status | Evidence to record when implemented |
+| --- | --- | --- |
+| 11 · Remove Scroll Map | Implemented | Four modules, legacy panel choice fallback, removal of map wiring and tracking, and regressions for native panel and menus. |
+| 12 · Shared Selection Engine | Planned | Click and rectangle capture, ordered eligible results, duplicate handling, cancellation, cleanup and normal webpage interaction. |
+| 13 · Calculator Improvements | Planned | Batch number capture, operand selection and order, mixed-currency handling, compatibility with legacy entries and all existing operations. |
+| 14 · Reference Profile Improvements | Planned | Personal and Blank templates, capture candidate choice, overwrite confirmation, stale-target rejection, profile persistence and invalidation. |
+| 15 · Verification Mapping and Bulk Verification | Planned | Suggested and confirmed mappings, ambiguity handling, metadata-only saved templates, latest-value verification, counts, filters and stale results. |
+| 16 · Detailed Form Differences Page | Planned | Baseline and checkpoint rendering, changed/all filters, themes and temporary source-scoped access and expiry. |
+| 17 · Quick Actions Toolbar | Planned | Connected-page activation, four actions, clipboard and positioning, sensitive-source rejection and teardown. |
+| 18 · Locate Field and New Record | Planned | Read-only navigation and highlighting, reset isolation, shared calculator clearing, retained saves and next-record profile confirmation. |
+| 19 · Integration and Regression Testing | Planned | Fictional fixture coverage, automated and native Chrome results, storage and permissions audit, and the v1.2.0 release acceptance record. |
+
+### Findings at the planning checkpoint
+
+- The current extension still implements Scroll Map. Its viewed coverage is document-local memory, and its remembered panel section is a separate session preference. Phase 11 will remove the feature and fall back to Calculator for the old choice.
+- The current calculator is shared across tabs and discards currency markers. The plan preserves that list scope, treats old markers as unspecified and discloses shared clearing in **New Record**. Page-specific records stay scoped to the invoking document. The invoking tab requires profile confirmation before its next verification, even if the page is reloaded before confirmation.
+- The form reader already supplies document-local field IDs, labels and live values. Persistent mappings will use separately validated form and field descriptors. The current sensitive keyword rules include PIN, so postal aliases need an explicit privacy regression. Bulk field results will avoid consuming the existing highlight-checklist capacity.
+- **Actual evidence.** Static planning review only. No application code, fixture or README changes were made. No automated application tests or native Chrome checks ran for v1.2.0. All implementation phases and browser acceptance remain pending.
+
+### Phase 11 acceptance
+
+Implemented on 2026-12-11. Removed the map navigation, panel markup, styles, module, message route, content port, geometry, coverage and tracking listeners and observers. The panel has four feature sections. The existing section validator falls back to Calculator for a legacy map choice and keeps valid saved sections and calculator operations. Map coverage was document-local memory, so no separate storage migration was needed.
+
+Removed the map-specific fixture content and README checks. The local fixture still covers form and field replacement, field navigation, exclusions and standard form submission. The application manifest and permissions are unchanged.
+
+- **Static checks.** Passed 35 assertions covering absence of map code in runtime files, four navigation targets, the retained panel control IDs, responsive grid rules, local module paths, fixture script syntax and the local GET submission markup.
+- **Mocked behavior checks.** Passed 56 assertions running the extension code against mocked Chrome APIs and DOM. Covered legacy fallback, obsolete route rejection, all three context menus, all seven calculator operations, reference staging and persistence, verification, snapshots, checkpoints and field navigation, theme restoration, privacy clearing, tab and document isolation, and content connection and teardown. The previous release harness is not stored in this directory. These results come from an in-memory Phase 11 check.
+- **Native Chrome checks pending.** Reload the unpacked extension and the fixture tab, then follow the [Phase 11 upgrade check](README.md#phase-11-upgrade-check). Native layout, controls, clipboard, lifecycle and form submission were not tested in this run.
+
+### Phase 11 follow-up review
+
+Reviewed the removal against ENHANCEMENTS_V2.md on 2026-12-11. Found no remaining map UI, modules, styles, messages, listeners, observers or coverage state in the runtime files. The guide retains one legacy value for the upgrade check. The earlier specifications, plan and progress entries retain their historical references.
+
+The original fallback displayed Calculator but left the invalid section value in session storage. The worker now replaces an invalid saved section with Calculator on read and keeps the saved operation. A failed repair still returns the valid display fallback. Valid or missing section preferences cause no write.
+
+- **Passed 54 static assertions.** Checked the four section bindings and default visibility, responsive rules, runtime resource paths, absence of map wiring and obsolete walkthrough, and the fictional fixture’s local submission markup. Compared the retained runtime files against the Phase 11 implementation.
+- **Passed 85 mocked behavior assertions.** Exercised section fallback and repair, persisted choices, the three context menus and four features, sensitive and custom exclusions before value reads, field navigation and stale-target rejection, theme persistence and System changes, panel reopen and the native-close fallback, and session isolation and clearing.
+- **Native Chrome checks pending.** Follow the [Phase 11 upgrade check](README.md#phase-11-upgrade-check). Verify actual panel layout and keyboard focus, native close and toolbar reopen, context-menu capture and clipboard, field scrolling, worker and browser restarts, and equivalent fictional form submission with the extension enabled and disabled.

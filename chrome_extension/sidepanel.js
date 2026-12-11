@@ -5,7 +5,6 @@ import { calculatorErrors, setupCalculator } from "./features/calculator.js";
 import { setupReferences } from "./features/references.js";
 import { setupVerification } from "./features/verification.js";
 import { setupFormDifferences } from "./features/form-differences.js";
-import { setupScrollMap } from "./features/scroll-map.js";
 
 const themeSelect = document.querySelector("#theme");
 const themeStatus = document.querySelector("#theme-status");
@@ -85,7 +84,6 @@ const calculator = document.querySelector("#calculator");
 const references = document.querySelector("#references");
 const verification = document.querySelector("#verification");
 const differences = document.querySelector("#form-differences");
-const scrollMap = document.querySelector("#scroll-map");
 const sectionTitle = document.querySelector("#section-title");
 function showSection(section) {
   const button = navigation.find(item => item.dataset.section === section);
@@ -97,9 +95,7 @@ function showSection(section) {
   references.hidden = section !== "references";
   verification.hidden = section !== "verification";
   differences.hidden = section !== "differences";
-  scrollMap.hidden = section !== "scroll-map";
   formPanel.setOpen(!differences.hidden);
-  scrollMapPanel.setOpen(!scrollMap.hidden);
   panelContent.scrollTop = 0;
 }
 
@@ -120,7 +116,6 @@ async function send(message) {
 const referencePanel = setupReferences(send, () => ({ windowId, tabId: activeTabId }));
 const verificationPanel = setupVerification(send, () => ({ windowId, tabId: activeTabId }));
 const formPanel = setupFormDifferences(send, () => ({ windowId, tabId: activeTabId }));
-const scrollMapPanel = setupScrollMap(send, () => ({ windowId, tabId: activeTabId }));
 
 async function refreshPage(type = "page-status") {
   const request = ++pageRequest;
@@ -223,9 +218,8 @@ clearButton.addEventListener("click", async () => {
     referencePanel.reset();
     verificationPanel.clearPage();
     formPanel.clearPage();
-    scrollMapPanel.clearPage();
     settingsStatus.textContent = "Stored data cleared.";
-    await Promise.all([refreshPage(), referencePanel.refresh(), verificationPanel.refresh(), formPanel.refresh(), scrollMapPanel.refresh()]);
+    await Promise.all([refreshPage(), referencePanel.refresh(), verificationPanel.refresh(), formPanel.refresh()]);
   } else {
     settingsStatus.textContent = "Could not clear all stored data. Try again.";
   }
@@ -242,7 +236,6 @@ chrome.tabs.onActivated.addListener(info => {
   referencePanel.refresh();
   verificationPanel.refresh();
   formPanel.refresh();
-  scrollMapPanel.refresh();
 });
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
   if (removedTabId !== activeTabId) return;
@@ -254,7 +247,6 @@ chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
   referencePanel.refresh();
   verificationPanel.refresh();
   formPanel.refresh();
-  scrollMapPanel.refresh();
 });
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (tab.windowId === windowId && tab.active && (change.status || change.url !== undefined)) refreshPage();
@@ -265,7 +257,6 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     verificationPanel.refresh();
     formPanel.clearPage();
     formPanel.refresh();
-    scrollMapPanel.clearPage();
   }
 });
 chrome.storage.onChanged.addListener((changes, area) => {

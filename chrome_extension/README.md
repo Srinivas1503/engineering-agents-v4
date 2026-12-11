@@ -1,10 +1,10 @@
 # Form Helper
 
-Form Helper is a read-only Chrome extension for working with webpages and online forms. Calculator collects numbers from supported selections and manual entry. References keeps named profiles with custom fields. Verification compares highlighted values against the active profile. Form Differences compares form values with temporary snapshots and checkpoints. Scroll Map helps navigate long pages.
+Form Helper is a read-only Chrome extension for working with webpages and online forms. Calculator collects numbers from supported selections and manual entry. References keeps named profiles with custom fields. Verification compares highlighted values against the active profile. Form Differences compares form values with temporary snapshots and checkpoints.
 
-## Version 1.1.0
+## Development status
 
-The enhancement release is approved after successful manual Chrome acceptance.
+The current build has four sections. The v1.1.0 release was approved after manual Chrome acceptance. Current development and regression results are recorded in [PROGRESS.md](PROGRESS.md#phase-11-acceptance).
 
 - Modern side panel with a compact connection indicator, readable results, and independently scrollable feature content.
 - Light, Dark, and System themes, with the selected theme remembered on the device.
@@ -19,21 +19,19 @@ The enhancement release is approved after successful manual Chrome acceptance.
 2. Turn on **Developer mode**, click **Load unpacked**, and select this project folder.
 3. Open Form Helper from the Chrome extensions menu or pin it and open it from the toolbar.
 
-On each page you want to inspect, click the pinned icon and choose **Connect to page**. Use the three right-click actions to send a selection to Calculator, References, or Verification. Use Form Differences to select a form and capture a baseline before comparing. Open Scroll Map and click **Show map** to start tracking that document.
+On each page you want to inspect, click the pinned icon and choose **Connect to page**. Use the three right-click actions to send a selection to Calculator, References, or Verification. Use Form Differences to select a form and capture a baseline before comparing.
 
 ## Panel appearance and privacy
 
 Use the theme menu in the panel header to choose **System**, **Light**, or **Dark**. System follows your device’s appearance, including changes while the panel is open. Form Helper remembers your choice on this device.
 
-The header and five feature buttons stay visible while you scroll the content. Open **Privacy settings** below the active feature to manage field exclusions or clear stored data. Clearing stored data also returns the theme to System and clears the remembered feature and calculator operation.
+The header and four feature buttons stay visible while you scroll the content. Open **Privacy settings** below the active feature to manage field exclusions or clear stored data. Clearing stored data also returns the theme to System and clears the remembered feature and calculator operation.
 
 ## Close and reopen Form Helper
 
 Use **Close Form Helper panel** in the header when Chrome supports programmatic closing. Form Helper uses Chrome’s window-wide side panel, so this closes the panel in the current browser window. On versions without that API, use Chrome’s native close button. Click the Form Helper toolbar icon to reopen the panel.
 
 Form Helper restores the last feature and calculator operation for the current browser session. That remembered choice is shared across windows, and choosing a different feature or operation in one open panel leaves other open panels where they are. Calculator values, working profiles, verification results, snapshots and checkpoints keep their usual session lifetimes and tab and document boundaries. The theme persists across browser restarts.
-
-If you reopen Scroll Map, select **Show map** to resume tracking. The connected document retains its viewed areas while the geometry still matches. Closing or reopening the panel can resize the page and reset those areas.
 
 ## Use the calculator
 
@@ -46,7 +44,7 @@ Enter one number at a time. Examples include `-$1,245.50`, `€1.245,50`, `₹12
 ## Run the local test
 
 1. At `chrome://extensions`, open **Details** for Form Helper and turn on **Allow access to file URLs**. In Chrome, press **Ctrl+O** and open `test-page.html` from this project. Check that the address starts with `file:///`. With that tab active, click Form Helper's pinned toolbar icon and select **Connect to page**. If the panel was already open through Chrome's side panel menu, close it before clicking the toolbar icon.
-2. Switch among the five sections and confirm each shows its controls.
+2. Switch among the four sections and confirm each shows its controls.
 3. Highlight a number in an ordinary paragraph and choose **Add to Calculator** from the context menu. Try selected text inside the Customer name input with **Save as Reference Value** to check the supported field-selection path.
 4. Try the one-time code, card number, security code, sign-in name, and masked fixtures. When the menu is available and its source can be verified, expect **Excluded field** with no value added. Chrome may hide the menu or provide an unverifiable source for controls such as password and file inputs.
 5. Open **Privacy settings**. Check selected text in Internal note, then add `internal-note` or `internal_note` in **Additional field exclusions**. Changing the list should clear the previous eligibility result. Repeat the check and expect **Excluded field** when the source is verified. Reopen the panel to check that the setting persists. With panels open in two Chrome windows, edit the exclusions in one and save a change from the other. The first panel should keep its unsaved edit.
@@ -90,28 +88,18 @@ Each tab and document keeps its own temporary checklist and comparison options. 
 1. Connect to `test-page.html` and open **Form Differences**. Choose **Order form** and click **Capture initial snapshot**. Enter a name and choose **Create checkpoint**. Confirm the checkpoint name and timestamp appear in **Compare against**.
 2. Add text to **Notes**, change **Quantity**, clear **Customer name**, and change the gift checkbox, delivery dropdown, order tags and receipt radio group. Select **Initial snapshot** and click **Compare current form**. Check the previous and current values, state labels, and total. Confirm a radio group counts as one field. Click **Go to field** and confirm Chrome scrolls without changing the value. Compare again with **No delivery charge** selected and expect **Modified**. Choose **Choose a method** and expect **Cleared**. Select a valid delivery method before the submission check.
 3. Create a second checkpoint, make another edit, and compare against the new checkpoint. Only edits since that checkpoint should appear. Delete it, then try **Reset form session**. Both actions should remove the corresponding comparison data.
-4. Take a snapshot, click **Replace first Reference field** in the fixture’s **Layout change** section, and compare. The old and new controls should appear as unpaired. Then click **Replace order form** at the same URL. The old form snapshot should become unavailable.
+4. Take a snapshot, click **Replace first Reference field** in the fixture’s **Form and field replacement** section, and compare. The old and new controls should appear as unpaired. Then click **Replace order form** at the same URL. The old form snapshot should become unavailable.
 5. Select **Secondary form**, capture it, edit its fictional note and the simulated sensitive fields, and compare. Only the eligible note should appear. Repeat on the Order form after adding `internal_note` in **Additional field exclusions**. Changing the membership of the exclusion list clears existing form sessions. Saving an unchanged list keeps them.
 6. Open the fixture in two tabs and capture each tab separately. Reload or navigate one tab and confirm only that tab loses its session. Submit the fictional order locally with Form Helper enabled and disabled and confirm the same form behavior.
 
 Form Differences checks standard HTML forms in the connected main document. When several forms are present, select the target explicitly. Each tab retains one form session, and taking an initial snapshot of another form replaces it. Comparisons run on demand. Replaced, removed or newly added controls without the same identity appear separately from the changed-field count. Unreadable or oversized values are skipped. Hidden fields may be unavailable for navigation. Each session supports up to ten checkpoints.
 
-### Scroll Map checks
-
-1. Connect to the local fixture, open **Scroll Map**, and click **Show map**. Check that headings, paragraphs, and eligible form controls appear in separate lanes. The viewport outline should move as you scroll, and progress should reach **100%** at the bottom.
-2. Click near the top, middle, and bottom of the map. The main page should move to each location. With the map focused, try **Home**, **End**, and the arrow keys. A jump should leave the intervening area unviewed.
-3. Expand **Layout change** near the bottom of the fixture and resize the window. Check that the schematic updates. If the height or mapped positions change, viewed shading should start over with the current viewport. In DevTools, set a short height and `overflow: hidden` on an ordinary section and check that vertically clipped portions disappear from the map.
-4. Click **Connect to page** again in the same tab. The visible map and its viewed shading should stay in place. Hide the map and scroll to a different part of the page. Show it again. Previously viewed areas should remain shaded if the layout stayed the same, and the new viewport should be added. Switch to a second connected tab and confirm that its viewed shading is independent. Reload either page and check that its coverage starts fresh.
-5. Add `unit_total` to your excluded fields and check that its marker disappears. Confirm the simulated password, one-time code, payment credentials, and file controls have no markers. To check a short page, temporarily remove all but one short section from the fixture in Chrome DevTools. The meter should say the page fits in the viewport.
-
-The map works in the connected main document. It omits nested scroll containers, fixed or sticky elements, and vertically clipped portions. Viewed shading records sampled viewport areas while the map is visible. Geometry and coverage stay in the page session, and hiding the map, hiding the side panel, or leaving its section stops tracking.
-
 ### Phase 8 panel and theme checks
 
 1. Follow [Run the local test](#run-the-local-test). Use the theme menu to switch between **Light**, **Dark**, and **System**. In System, change the device appearance while the panel stays open. Then select an explicit theme and confirm it stays selected when device appearance changes.
 2. Pick a theme, close the panel using Chrome’s native control, and open Form Helper again from the toolbar. Restart Chrome and confirm the theme returns. With panels open in two Chrome windows, change the theme in one and check the other.
-3. Use **Tab**, **Shift+Tab**, and **Enter** or **Space** to navigate all five features and expand **Privacy settings**. Check visible focus, tooltips, active selection, the compact connection indicator and its detailed status. Check both the connected fixture and a restricted Chrome page.
-4. Resize the Chrome side panel to narrow and wide widths using its native divider. With a long verification or comparison result and the Scroll Map, confirm the header and navigation stay visible, only the content scrolls, and long values and controls remain usable in both themes.
+3. Use **Tab**, **Shift+Tab**, and **Enter** or **Space** to navigate all four features and expand **Privacy settings**. Check visible focus, tooltips, active selection, the compact connection indicator and its detailed status. Check both the connected fixture and a restricted Chrome page.
+4. Resize the Chrome side panel to narrow and wide widths using its native divider. With a long verification or comparison result, confirm the header and navigation stay visible, only the content scrolls, and long values and controls remain usable in both themes.
 5. Open **Privacy settings**, save a fictional exclusion, and confirm it remains in effect after changing themes. With only fictional test data in the extension, click **Clear stored data** and confirm the theme returns to System and the existing clear-data behavior still works. Run the feature checks above to verify capture, comparison, clipboard, scrolling and fixture submission in Chrome.
 
 ### Phase 9 close and reopen checks
@@ -119,24 +107,29 @@ The map works in the connected main document. It omits nested scroll containers,
 1. Load the extension and [connect to the local test page](#run-the-local-test). Create fictional calculator entries and choose an operation. Create and activate a temporary reference profile, verify a value, capture a form snapshot, and create a named checkpoint. Choose a theme and leave Form Differences selected.
 2. Use **Close Form Helper panel**, if present. Verify that Chrome releases the panel’s space and that the toolbar icon reopens it. Confirm the last feature, calculator values and operation, active profile, verification result, snapshot, checkpoint and theme. Repeat using Chrome’s native close button. On a Chrome version that lacks programmatic closing, verify the header button is absent and native close and toolbar reopen still work.
 3. Open the panel in two Chrome windows, then close it from one. Verify the other stays open. Switch to a second tab and confirm it cannot see the first tab’s verification or form session. Return to the first tab to confirm its state remains. Reload or navigate that tab and verify the page-specific data clears while the shared session choices remain. Check that the toolbar connection flow and all three context-menu actions still work.
-4. Show the Scroll Map and view separated portions of the same page. Close and reopen the panel and choose **Show map**. Check that viewed areas return when the page geometry matches, and that a layout change resets coverage. Repeat the cycle and verify progress and keyboard navigation still work.
-5. With only fictional test data, restart Chrome and check that the saved theme and explicitly saved reference profiles return. Verify the temporary data and the remembered feature and operation reset. Set the choices again, use **Clear stored data**, and verify that reopening defaults to Calculator, Sum and System.
+4. With only fictional test data, restart Chrome and check that the saved theme and explicitly saved reference profiles return. Verify the temporary data and the remembered feature and operation reset. Set the choices again, use **Clear stored data**, and verify that reopening defaults to Calculator, Sum and System.
 
 ## Final manual acceptance checklist
 
-The required manual Chrome acceptance checks passed for 1.1.0, as reported by the release approver. Use this checklist for future regression runs. Record the Chrome version, target URL scheme and result for each check, and use fictional data. See the [release record](PROGRESS.md#version-110-release).
+The required manual Chrome acceptance checks passed for 1.1.0, as reported by the release approver. Use this updated four-section checklist for current regression runs. Record the Chrome version, target URL scheme and result for each check, and use fictional data. See the [release record](PROGRESS.md#version-110-release).
 
-- Load the extension unpacked, open all five sections, and confirm that the three context-menu actions appear for eligible selections. Check a restricted Chrome page and the local fixture.
+- Load the extension unpacked, open all four sections, and confirm that the three context-menu actions appear for eligible selections. Check a restricted Chrome page and the local fixture.
 - Run the [Phase 8 panel and theme checks](#phase-8-panel-and-theme-checks), including keyboard focus, narrow and wide widths, independent content scrolling, opening Privacy settings, and changing the OS theme while the panel is open.
 - Run the [Phase 9 close and reopen checks](#phase-9-close-and-reopen-checks), including release of panel space, toolbar reopening, two windows, restoration of the last feature and calculator operation, and state after a full Chrome restart.
 - Run the [Calculator checks](#calculator-checks), including a number from each of two tabs, all operations, and a real clipboard paste.
 - Run the [Reference profile checks](#reference-profile-checks), including explicit persistence, deletion, and a real browser restart.
 - Run the [Verification checks](#verification-checks), including ambiguous labels, manual choice, and invalidation across two tabs.
 - Run the [Form Differences checks](#form-differences-checks), including checkpoints, replacement at the same URL, and identical fictional form submission with the extension enabled and disabled.
-- Run the [Scroll Map checks](#scroll-map-checks), including resize, layout expansion, tab isolation, and hiding the map or panel.
-- Try all three capture actions on fictional sensitive and user-excluded controls when Chrome offers the actions. Confirm no value is added. Compare a form snapshot and inspect its map to check the same exclusions.
+- Try all three capture actions on fictional sensitive and user-excluded controls when Chrome offers the actions. Confirm no value is added. Compare a form snapshot to check the same exclusions.
 - Stop or let the worker become idle, then use the connected page again. Confirm temporary data survives worker suspension, clears after a full Chrome restart, and stays isolated across tabs and reloads. Confirm **Clear stored data** also removes explicitly saved profiles and exclusions.
 - If a connected tab stops responding, retry its page action after it recovers. Confirm the calculator still works in another tab and the original checkpoint is available after the tab responds again.
+
+### Phase 11 upgrade check
+
+1. Reload the unpacked extension from `chrome://extensions`. Reload the fixture tab, then reopen Form Helper from its toolbar icon and connect.
+2. Confirm exactly four feature buttons appear. Tab through them and check the layout in Light, Dark and System at narrow and wide panel widths.
+3. With the panel closed, open the extension service worker console and run `await chrome.storage.session.set({ panelSection: "scroll-map", calculatorOperation: "average" })` to simulate a legacy choice. Open the panel and expect Calculator with Average selected. In the console, run `await chrome.storage.session.get("panelSection")` and confirm the stored value is `calculator`. Choose Form Differences, then close and reopen to verify the new choice restores.
+4. Run the four feature checks above, including all three context menus, **Go to field**, sensitive and custom exclusions, and local form submission. Check native close and toolbar reopen.
 
 ## Permissions and privacy
 
@@ -147,13 +140,13 @@ The required manual Chrome acceptance checks passed for 1.1.0, as reported by th
 | `contextMenus` | Offer Add to Calculator, Save as Reference Value and Verify Against Reference. |
 | `storage` | Keep calculator entries, connections, working references, checklists and form snapshots for the session. Store explicitly saved profiles and custom exclusions locally. |
 
-The extension works locally. It uses `chrome.storage.session` for working profiles, pending captures, calculator numbers and the selected operation, the selected feature, verification checklists, form snapshots, checkpoints, and connection metadata. It keeps explicitly saved profiles, custom exclusions and the selected theme in `chrome.storage.local`, restricted to trusted extension contexts. Exclusions apply across pages and match exact, case-sensitive field names or IDs. Scroll Map sends positions and viewport boundaries to the panel without reading form values. **Clear stored data** removes the stored records and clears the live page connection and map. Form values, file contents and form submission are left alone.
+The extension works locally. It uses `chrome.storage.session` for working profiles, pending captures, calculator numbers and the selected operation, the selected feature, verification checklists, form snapshots, checkpoints, and connection metadata. It keeps explicitly saved profiles, custom exclusions and the selected theme in `chrome.storage.local`, restricted to trusted extension contexts. Exclusions apply across pages and match exact, case-sensitive field names or IDs. **Clear stored data** removes the stored records and clears the live page connection. Form values, file contents and form submission are left alone.
 
 ## Known limitations
 
 - Capture needs a connected main document and a selection Chrome and the page can both verify. Browser-internal pages and selections spanning several DOM text nodes are unsupported. Some controls, including native number inputs, may not expose selection positions. Use manual entry when a selection is unavailable.
 - Sensitive-field detection is best-effort and uses field types, identifiers, labels, autocomplete hints, and CSS text masking. A site can render sensitive data as ordinary text or use a custom control the extension cannot identify.
-- Page capture and form comparison are scoped to the connected main document. Chrome restricts access to internal pages and local files without file URL permission. The Scroll Map covers the main document’s scroll container, and its viewed areas can reset when opening or closing the panel changes the page geometry.
+- Page capture and form comparison are scoped to the connected main document. Chrome restricts access to internal pages and local files without file URL permission.
 - On Chrome versions without the programmatic close API, the header close button is unavailable. Use Chrome’s native close control, then reopen Form Helper from its toolbar icon.
 - See the [release record](PROGRESS.md#version-110-release) for acceptance status and the [review results](PROGRESS.md#final-release-readiness-review) for automated evidence.
 
@@ -168,5 +161,4 @@ The extension works locally. It uses `chrome.storage.session` for working profil
 | `features/references.js` | Profile and field management, capture assignment and explicit saves. |
 | `features/verification.js` | Field identification, value comparison and checklist controls. |
 | `features/form-differences.js` | Snapshot and checkpoint management, comparison, and form differences controls. |
-| `features/scroll-map.js` | SVG schematic, viewport and coverage display, and navigation controls. |
-| `test-page.html` | Local fixture with fictional values, form controls and a layout change. |
+| `test-page.html` | Local fixture with fictional values, form controls and same-URL replacement controls. |
