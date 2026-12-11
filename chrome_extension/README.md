@@ -4,7 +4,7 @@ Form Helper is a read-only Chrome extension for working with webpages and online
 
 ## Development status
 
-The current build has four sections. The v1.1.0 release was approved after manual Chrome acceptance. Current development and regression results are recorded in [PROGRESS.md](PROGRESS.md#phase-11-acceptance).
+The current build has four sections. The v1.1.0 release was approved after manual Chrome acceptance. Current development and regression results are recorded in [PROGRESS.md](PROGRESS.md#phase-17-acceptance).
 
 - Modern side panel with a compact connection indicator, readable results, and independently scrollable feature content.
 - Light, Dark, and System themes, with the selected theme remembered on the device.
@@ -19,19 +19,33 @@ The current build has four sections. The v1.1.0 release was approved after manua
 2. Turn on **Developer mode**, click **Load unpacked**, and select this project folder.
 3. Open Form Helper from the Chrome extensions menu or pin it and open it from the toolbar.
 
-On each page you want to inspect, click the pinned icon and choose **Connect to page**. Use the three right-click actions to send a selection to Calculator, References, or Verification. Use Form Differences to select a form and capture a baseline before comparing.
+On each page you want to inspect, click the pinned icon and choose **Connect to page**. Highlight supported content to open Quick Actions, or use the three right-click actions to send a selection to Calculator, References, or Verification. Use Form Differences to select a form and capture a baseline before comparing.
 
 ## Panel appearance and privacy
 
 Use the theme menu in the panel header to choose **System**, **Light**, or **Dark**. System follows your device’s appearance, including changes while the panel is open. Form Helper remembers your choice on this device.
 
-The header and four feature buttons stay visible while you scroll the content. Open **Privacy settings** below the active feature to manage field exclusions or clear stored data. Clearing stored data also returns the theme to System and clears the remembered feature and calculator operation.
+The header and four feature buttons stay visible while you scroll the content. Open **Privacy settings** below the active feature to manage field exclusions, turn off **Show quick actions for page selections**, or clear stored data. The Quick Actions setting persists on this device. Clearing stored data restores Quick Actions to its default on setting, returns the theme to System, and clears the remembered feature and calculator operation.
 
 ## Close and reopen Form Helper
 
 Use **Close Form Helper panel** in the header when Chrome supports programmatic closing. Form Helper uses Chrome’s window-wide side panel, so this closes the panel in the current browser window. On versions without that API, use Chrome’s native close button. Click the Form Helper toolbar icon to reopen the panel.
 
 Form Helper restores the last feature and calculator operation for the current browser session. That remembered choice is shared across windows, and choosing a different feature or operation in one open panel leaves other open panels where they are. Calculator values, working profiles, verification results, snapshots and checkpoints keep their usual session lifetimes and tab and document boundaries. The theme persists across browser restarts.
+
+## Quick Actions
+
+After connecting, highlight text within a single text node or select part of a value in a text input or textarea. Quick Actions supports up to 1,500 characters, or one numeric value of up to 512 characters for **Add to Calculator**. Content spread across styled elements may require selecting each part separately. Sensitive and excluded fields, editable webpage content and embedded frames are skipped.
+
+Click an icon, or press Tab to enter the toolbar and Enter or Space on an action. **Save as Reference** stages the text for review in References. **Verify Against Reference** adds a row to the Verification checklist. **Copy** uses Chrome's clipboard support. If Chrome blocks the write on the page, use its ordinary Copy command. Escape, clearing the selection, and starting a Form Helper click or rectangle selection dismiss the toolbar. The existing right-click actions remain available when Quick Actions is off.
+
+### Quick Actions checks
+
+1. Open the fictional fixture as described in [Run the local test](#run-the-local-test). Highlight a price before connecting and confirm there is no toolbar. Connect, highlight the price again, and click **Add to Calculator**. Verify it adds one number. Drag over a price and release just outside its text element. Check placement near the bottom and right edges after zooming or narrowing the viewport.
+2. Select `0042` in the **Reference** input. Press Tab and use the keyboard to activate **Save as Reference**. Confirm References stages the exact string. Highlight it again, use **Verify Against Reference**, and check the checklist. Select the value again, click **Copy**, and paste into an empty fictional field. If the panel shows the clipboard failure message, repeat using Chrome's ordinary Copy command.
+3. Check dismissal on Escape, a click elsewhere, clearing the highlight, scrolling, changing tabs, and reloading. Follow **Jump to the fictional order** and check that the hash navigation closes the toolbar and requires a new connection. Reconnect, highlight a value, and start **Select Numbers**. Drag a rectangle and confirm only the selection boundary appears, including immediately after release. Repeat and cancel with Escape, then make a fresh native selection.
+4. Try the sensitive fixtures and add `internal-note` to the privacy exclusions. Confirm those selections cannot open the toolbar. Toggle **Show quick actions for page selections** off and on. Verify the three right-click actions still work when it is off and a second tab requires its own connection. Reopen the panel or restart Chrome to check persistence.
+5. Inspect the toolbar host in DevTools. The shadow tree should contain only action controls, with no copied text, saved values or results. Temporarily add a page-wide `div::before` rule in DevTools and confirm it does not add content to the toolbar. Check the toolbar alongside each panel theme. With the toolbar off or dismissed, tab between fields, follow the fixture link, and submit the order normally.
 
 ## Use the calculator
 

@@ -221,7 +221,7 @@ Planning completed on 2026-12-11. Reviewed AGENTS.md, REQUIREMENTS.md, ENHANCEME
 | 14 · Reference Profile Improvements | Implemented | Personal and Blank templates, capture candidate choice, overwrite confirmation, stale-target rejection, profile persistence and invalidation. |
 | 15 · Verification Mapping and Bulk Verification | Implemented | Form detection, suggested and manual mappings, saved mapping reuse, bulk and individual checks, and the reference-aware overview. Native Chrome checks remain pending. |
 | 16 · Detailed Form Differences Page | Implemented | Baseline and checkpoint rendering, changed/all filters, themes and temporary source-scoped access and expiry. |
-| 17 · Quick Actions Toolbar | Planned | Connected-page activation, four actions, clipboard and positioning, sensitive-source rejection and teardown. |
+| 17 · Quick Actions Toolbar | Implemented, native Chrome checks pending | Connected-page activation, four actions, privacy toggle, source revalidation and teardown. |
 | 18 · Locate Field and New Record | Planned | Read-only navigation and highlighting, reset isolation, shared calculator clearing, retained saves and next-record profile confirmation. |
 | 19 · Integration and Regression Testing | Planned | Fictional fixture coverage, automated and native Chrome results, storage and permissions audit, and the v1.2.0 release acceptance record. |
 
@@ -368,3 +368,23 @@ The detail renderer uses one set of paired rows for both filters. Unrelated chec
 - **Passed 304 worker and regression assertions**, including eight new checks for duplicate-label alignment, long values, unpaired fields, accurate change counts, stale revisions with an unavailable source, and viewer reload and navigation.
 - **Passed 24 mocked detailed-page and static assertions.** Checked both filters, literal values, changed-cell emphasis, responsive CSS, theme behavior and expiry cleanup.
 - **Native Chrome checks pending.** Use the [detailed comparison checks](README.md#detailed-comparison) to verify actual tab and URL behavior, keyboard use, themes, long multiline text and narrow layouts, source and viewer lifecycle, and ordinary form submission. Same-document form replacement is checked on access or focus.
+
+### Phase 17 acceptance
+
+Implemented on 2026-12-11. The Quick Actions Toolbar appears after a trusted native selection gesture on an explicitly connected page. Its four icon buttons use a closed shadow root. The worker revalidates the connected tab and document and supplies the latest field exclusions before the content script rechecks the selected value. Calculator, References and Verification reuse the existing right-click processing. Clipboard writes happen in the source document, and only a success or failure status goes to the worker.
+
+The Privacy settings checkbox persists across browser sessions and updates connected pages. Clearing stored data restores the default on setting and disconnects pages. The toolbar dismisses on selection clearing, Escape, action completion, page context changes and shared selection activation. Existing right-click actions remain available with the toolbar disabled, and the manifest permissions are unchanged.
+
+- **Passed 96 mocked Quick Actions assertions.** The 38 worker checks covered explicit connection, sender and document scope, action routing, current exclusions and preference persistence. The 49 content checks covered trusted gestures, single-use requests, native range and field offsets, controls-only rendering, placement, selection preservation in the mock, deferred rendering, clipboard responses, exclusions, and dismissal. The nine panel checks covered the setting and clipboard feedback.
+- **Passed 417 existing regression assertions** across the worker, content, mapping panel and detailed comparison suites. Parsed all 10 JavaScript files and the Manifest V3 manifest.
+- **Native Chrome checks pending.** Follow the [Quick Actions checks](README.md#quick-actions-checks) for native pointer and keyboard selection, viewport and toolbar styling, clipboard access and paste, selection and listener teardown, and the right-click and submission fallbacks. The implementation supports single-node webpage selections and text fields Chrome exposes through native selection offsets. Clipboard availability depends on the document and Chrome.
+
+### Phase 17 follow-up review
+
+Reviewed on 2026-12-11. The worker now enables Quick Actions after storing the connection for the exact document. Same-document URL changes close the toolbar and clear its page listeners. Each dismissed toolbar also drops its button handlers. A pointer selection can use the gesture's starting element if the mouse is released outside it. Unpaired and canceled gestures and gestures during rectangular selection cannot queue a toolbar. Stale selections and detached toolbars let Tab continue normally.
+
+Placement uses the visible portion of the selection and the space on either side. The toolbar is removed if it cannot fit inside the viewport. Shadow styling suppresses webpage-generated content on the host. Calculator, References and Verification still use the native menu processing. Copy still writes from the source document, and the toolbar DOM contains only action controls.
+
+- **Passed 130 mocked Quick Actions assertions** across the worker (46), content script (75) and side panel (9). The added checks covered failed connection writes, disabled reconnects, pointer pairing and cancellation, drag endpoints, stale focus, viewport bounds, sensitive labels and masked ancestors, rectangle teardown, detached buttons, and same-document navigation.
+- **Passed 417 existing regression assertions.** The worker, content, mapping panel, and detailed comparison suites passed. Parsed all 10 JavaScript files, the fixture script, and the Manifest V3 manifest. The extension permissions are unchanged.
+- **Native Chrome checks pending.** Use the [Quick Actions checks](README.md#quick-actions-checks) for native pointer and keyboard selection preservation, zoom and viewport edges, page styling, clipboard paste, navigation and teardown, and ordinary links and form submission. Native webpage selection remains limited to a single text node, and supported fields must expose selection offsets.

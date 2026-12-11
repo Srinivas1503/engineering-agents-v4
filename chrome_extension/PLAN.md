@@ -237,6 +237,8 @@ Implemented with a dedicated extension tab and session-only links to the selecte
 
 ### Phase 17 — Quick Actions Toolbar
 
+Implemented for explicitly connected documents, with a device-local preference and the original right-click fallback. See [Phase 17 acceptance](PROGRESS.md#phase-17-acceptance).
+
 - Enable the toolbar only on explicitly connected pages, with a user preference to disable it. Reuse the existing highlight readers and feature actions for **Add to Calculator**, **Save as Reference**, **Verify Against Reference** and **Copy**. Anchor a small, isolated container near the text or control and clamp it to the viewport. Render accessible icon buttons only. Keep selection provenance in the content script so pointer and keyboard activation can revalidate the original range or field and current exclusions without putting values in the toolbar.
 - Dismiss on cleared selection, Escape, completed action, disconnect or context change. Suppress during any active click or rectangle selection. Use scoped listeners and remove the toolbar when disabled. Try native clipboard writing on direct activation and show clear failure or direct the user to the existing browser copy command if Chrome blocks it. Keep the original right-click feature actions.
 - **Acceptance and checks.** Compare a connected and unconnected fixture, test enable/disable, positioning near viewport edges, field and text highlighting, selection preservation through keyboard and pointer clicks, paste after Copy, and cleanup on selection loss, Escape and navigation. Try stale or programmatic events and sensitive or excluded controls. Verify host styles cannot obscure controls and inspect the host DOM for absence of profile, selected-value and comparison data from the extension.
