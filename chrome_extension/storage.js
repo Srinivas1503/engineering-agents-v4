@@ -1,5 +1,9 @@
 export const EXCLUSIONS_KEY = "fieldExclusions";
 export const THEME_KEY = "panelTheme";
+export const PANEL_SECTION_KEY = "panelSection";
+export const CALCULATOR_OPERATION_KEY = "calculatorOperation";
+export const DEFAULT_PANEL_SECTION = "calculator";
+export const DEFAULT_CALCULATOR_OPERATION = "sum";
 export const PAGE_PREFIX = "page:";
 export const FORM_PREFIX = "form:";
 export const CHECKPOINT_LIMIT = 10;
@@ -26,6 +30,30 @@ const verificationReasons = {
   "no-profile": "not-verified", "profile-changed": "not-verified", "field-changed": "not-verified",
   "exclusions-changed": "not-verified"
 };
+
+const panelChoices = {
+  [PANEL_SECTION_KEY]: new Set([DEFAULT_PANEL_SECTION, "references", "verification", "differences", "scroll-map"]),
+  [CALCULATOR_OPERATION_KEY]: new Set([
+    DEFAULT_CALCULATOR_OPERATION, "average", "difference", "multiply", "divide", "percentage", "unit-price"
+  ])
+};
+
+export async function getPanelChoices() {
+  const keys = Object.keys(panelChoices);
+  const stored = await chrome.storage.session.get(keys);
+  const section = stored[PANEL_SECTION_KEY];
+  const operation = stored[CALCULATOR_OPERATION_KEY];
+  return {
+    section: panelChoices[PANEL_SECTION_KEY].has(section) ? section : DEFAULT_PANEL_SECTION,
+    operation: panelChoices[CALCULATOR_OPERATION_KEY].has(operation) ? operation : DEFAULT_CALCULATOR_OPERATION
+  };
+}
+
+export async function savePanelChoice(key, value) {
+  if (typeof key !== "string" || !Object.hasOwn(panelChoices, key) || !panelChoices[key].has(value)) return false;
+  await chrome.storage.session.set({ [key]: value });
+  return true;
+}
 
 let localAccess;
 

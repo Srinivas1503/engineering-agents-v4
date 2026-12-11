@@ -1,7 +1,7 @@
 import {
-  CALCULATOR_LIMIT, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, getTheme,
-  parseExclusions, prepareLocalStorage, referenceText, removeFormSession, removePage, resetPageResults,
-  saveExclusions, saveTheme, setCalculatorEntries, setPage, withoutReferenceDraft
+  CALCULATOR_LIMIT, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, getPanelChoices,
+  getTheme, parseExclusions, prepareLocalStorage, referenceText, removeFormSession, removePage, resetPageResults,
+  saveExclusions, savePanelChoice, saveTheme, setCalculatorEntries, setPage, withoutReferenceDraft
 } from "./storage.js";
 import { MAX_NUMBER_TEXT, parseNumber } from "./features/calculator.js";
 import { getReferenceView, updateReferences } from "./features/references.js";
@@ -53,6 +53,10 @@ async function handlePanelMessage(message) {
       return { status: "ok", theme: await getTheme() };
     case "save-theme":
       return { status: await saveTheme(message.theme) ? "ok" : "invalid" };
+    case "read-panel-choices":
+      return { status: "ok", ...await getPanelChoices() };
+    case "save-panel-choice":
+      return { status: await savePanelChoice(message.key, message.value) ? "ok" : "invalid" };
     case "read-exclusions":
       return { status: "ok", exclusions: await getExclusions() };
     case "save-exclusions": {
@@ -127,7 +131,8 @@ async function readConnectedPage(tabId, requireDraft = false) {
   const reply = await sendToPage(tabId, page.documentId, { type: "page-status" });
   if (reply?.status === "connected") return page;
   if (reply?.status === "timeout") throw new Error("Page did not respond");
-  await removePage(tabId);
+  // A failed message alone cannot establish that the connected document is gone.
+  if (reply?.status === "disconnected") await removePage(tabId);
   return null;
 }
 

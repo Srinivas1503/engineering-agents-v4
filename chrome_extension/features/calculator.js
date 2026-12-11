@@ -1,4 +1,4 @@
-import { CALCULATOR_KEY, getCalculatorEntries } from "../storage.js";
+import { CALCULATOR_KEY, CALCULATOR_OPERATION_KEY, DEFAULT_CALCULATOR_OPERATION, getCalculatorEntries } from "../storage.js";
 
 export const MAX_NUMBER_TEXT = 512;
 
@@ -108,7 +108,7 @@ export const calculatorErrors = {
   error: "Could not update the calculator. Try again."
 };
 
-export async function setupCalculator(send) {
+export async function setupCalculator(send, initialChoices) {
   const form = document.querySelector("#calculator-entry");
   const input = document.querySelector("#calculator-number");
   const save = document.querySelector("#calculator-save");
@@ -125,6 +125,7 @@ export async function setupCalculator(send) {
   let editingId = null;
   let resultText = "";
   let refreshId = 0;
+  let operationChanged = false;
 
   function resetEditor() {
     editingId = null;
@@ -140,6 +141,12 @@ export async function setupCalculator(send) {
     resultText = calculation.text ?? "";
     result.textContent = resultText || calculatorErrors[calculation.error];
     copy.disabled = !resultText;
+  }
+
+  function resetOperation() {
+    operationChanged = true;
+    operation.value = DEFAULT_CALCULATOR_OPERATION;
+    renderResult();
   }
 
   async function refresh() {
@@ -206,7 +213,15 @@ export async function setupCalculator(send) {
   clear.addEventListener("click", async () => {
     if (await update({ action: "clear" })) resetEditor();
   });
-  operation.addEventListener("change", renderResult);
+  operation.addEventListener("change", async () => {
+    operationChanged = true;
+    renderResult();
+    const value = operation.value;
+    const reply = await send({ type: "save-panel-choice", key: CALCULATOR_OPERATION_KEY, value });
+    if (reply.status !== "ok" && operation.value === value) {
+      status.textContent = "Could not remember the selected operation.";
+    }
+  });
   copy.addEventListener("click", async () => {
     if (!resultText) return;
     try {
@@ -217,10 +232,24 @@ export async function setupCalculator(send) {
     }
   });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "session" || !Object.hasOwn(changes, CALCULATOR_KEY)) return;
-    if (changes[CALCULATOR_KEY].newValue === undefined) resetEditor();
-    refresh();
+    if (area !== "session") return;
+    if (Object.hasOwn(changes, CALCULATOR_OPERATION_KEY) && changes[CALCULATOR_OPERATION_KEY].newValue === undefined) {
+      resetOperation();
+    }
+    if (Object.hasOwn(changes, CALCULATOR_KEY)) {
+      if (changes[CALCULATOR_KEY].newValue === undefined) resetEditor();
+      refresh();
+    }
   });
-  await refresh();
-  return resetEditor;
+  const restoreOperation = initialChoices.then(reply => {
+    if (!operationChanged && reply.status === "ok") {
+      operation.value = reply.operation;
+      renderResult();
+    }
+  });
+  await Promise.all([restoreOperation, refresh()]);
+  return () => {
+    resetEditor();
+    resetOperation();
+  };
 }

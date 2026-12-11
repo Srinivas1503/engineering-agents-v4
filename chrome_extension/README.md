@@ -14,7 +14,15 @@ On each page you want to inspect, click the pinned icon and choose **Connect to 
 
 Use the theme menu in the panel header to choose **System**, **Light**, or **Dark**. System follows your device’s appearance, including changes while the panel is open. Form Helper remembers your choice on this device.
 
-The header and five feature buttons stay visible while you scroll the content. Open **Privacy settings** below the active feature to manage field exclusions or clear stored data. Clearing stored data also returns the theme to System.
+The header and five feature buttons stay visible while you scroll the content. Open **Privacy settings** below the active feature to manage field exclusions or clear stored data. Clearing stored data also returns the theme to System and clears the remembered feature and calculator operation.
+
+## Close and reopen Form Helper
+
+Use **Close Form Helper panel** in the header when your Chrome version supports it. Chrome’s native close button is also available. Click the Form Helper toolbar icon to reopen the panel.
+
+Form Helper restores the last feature and calculator operation for the current browser session. That remembered choice is shared across windows, and choosing a different feature or operation in one open panel leaves other open panels where they are. Calculator values, working profiles, verification results, snapshots and checkpoints keep their usual session lifetimes and tab and document boundaries. The theme persists across browser restarts.
+
+If you reopen Scroll Map, select **Show map** to resume tracking. The connected document retains its viewed areas while the geometry still matches. Closing or reopening the panel can resize the page and reset those areas.
 
 ## Use the calculator
 
@@ -95,6 +103,14 @@ The map works in the connected main document. It omits nested scroll containers,
 4. Resize the Chrome side panel to narrow and wide widths using its native divider. With a long verification or comparison result and the Scroll Map, confirm the header and navigation stay visible, only the content scrolls, and long values and controls remain usable in both themes.
 5. Open **Privacy settings**, save a fictional exclusion, and confirm it remains in effect after changing themes. With only fictional test data in the extension, click **Clear stored data** and confirm the theme returns to System and the existing clear-data behavior still works. Run the feature checks above to verify capture, comparison, clipboard, scrolling and fixture submission in Chrome.
 
+### Phase 9 close and reopen checks
+
+1. Load the extension and [connect to the local test page](#run-the-local-test). Create fictional calculator entries and choose an operation. Create and activate a temporary reference profile, verify a value, capture a form snapshot, and create a named checkpoint. Choose a theme and leave Form Differences selected.
+2. Use **Close Form Helper panel**, if present. Verify that Chrome releases the panel’s space and that the toolbar icon reopens it. Confirm the last feature, calculator values and operation, active profile, verification result, snapshot, checkpoint and theme. Repeat using Chrome’s native close button. On a Chrome version that lacks programmatic closing, verify the header button is absent and native close and toolbar reopen still work.
+3. Open the panel in two Chrome windows, then close it from one. Verify the other stays open. Switch to a second tab and confirm it cannot see the first tab’s verification or form session. Return to the first tab to confirm its state remains. Reload or navigate that tab and verify the page-specific data clears while the shared session choices remain. Check that the toolbar connection flow and all three context-menu actions still work.
+4. Show the Scroll Map and view separated portions of the same page. Close and reopen the panel and choose **Show map**. Check that viewed areas return when the page geometry matches, and that a layout change resets coverage. Repeat the cycle and verify progress and keyboard navigation still work.
+5. With only fictional test data, restart Chrome and check that the saved theme and explicitly saved reference profiles return. Verify the temporary data and the remembered feature and operation reset. Set the choices again, use **Clear stored data**, and verify that reopening defaults to Calculator, Sum and System.
+
 ## Final manual acceptance checklist
 
 Native Chrome acceptance is pending. Automated results and the checks they cover are listed in [PROGRESS.md](PROGRESS.md#phase-7-acceptance). Record the Chrome version, target URL scheme, and result for each of these checks.
@@ -118,7 +134,7 @@ Native Chrome acceptance is pending. Automated results and the checks they cover
 | `contextMenus` | Offer Add to Calculator, Save as Reference Value and Verify Against Reference. |
 | `storage` | Keep calculator entries, connections, working references, checklists and form snapshots for the session. Store explicitly saved profiles and custom exclusions locally. |
 
-The extension works locally. It uses `chrome.storage.session` for working profiles, pending captures, calculator numbers, verification checklists, form snapshots, checkpoints, and connection metadata. It keeps explicitly saved profiles, custom exclusions and the selected theme in `chrome.storage.local`, restricted to trusted extension contexts. Exclusions apply across pages and match exact, case-sensitive field names or IDs. Scroll Map sends positions and viewport boundaries to the panel without reading form values. **Clear stored data** removes the stored records and clears the live page connection and map. Form values, file contents and form submission are left alone.
+The extension works locally. It uses `chrome.storage.session` for working profiles, pending captures, calculator numbers and the selected operation, the selected feature, verification checklists, form snapshots, checkpoints, and connection metadata. It keeps explicitly saved profiles, custom exclusions and the selected theme in `chrome.storage.local`, restricted to trusted extension contexts. Exclusions apply across pages and match exact, case-sensitive field names or IDs. Scroll Map sends positions and viewport boundaries to the panel without reading form values. **Clear stored data** removes the stored records and clears the live page connection and map. Form values, file contents and form submission are left alone.
 
 ## Known limitations
 

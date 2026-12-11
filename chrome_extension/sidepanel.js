@@ -1,4 +1,6 @@
-import { EXCLUSIONS_KEY, MAX_EXCLUSIONS_TEXT, PAGE_PREFIX, THEME_KEY } from "./storage.js";
+import {
+  DEFAULT_PANEL_SECTION, EXCLUSIONS_KEY, MAX_EXCLUSIONS_TEXT, PAGE_PREFIX, PANEL_SECTION_KEY, THEME_KEY
+} from "./storage.js";
 import { calculatorErrors, setupCalculator } from "./features/calculator.js";
 import { setupReferences } from "./features/references.js";
 import { setupVerification } from "./features/verification.js";
@@ -53,12 +55,31 @@ const exclusionsInput = document.querySelector("#exclusions");
 const saveButton = document.querySelector("#save-exclusions");
 const clearButton = document.querySelector("#clear-data");
 const windowId = (await chrome.windows.getCurrent()).id;
+const closePanel = document.querySelector("#close-panel");
+const panelStatus = document.querySelector("#panel-status");
+if (Number.isInteger(windowId) && windowId >= 0 && typeof chrome.sidePanel?.close === "function") {
+  closePanel.hidden = false;
+  closePanel.addEventListener("click", async () => {
+    if (closePanel.disabled) return;
+    closePanel.disabled = true;
+    panelStatus.textContent = "";
+    try {
+      await chrome.sidePanel.close({ windowId });
+    } catch {
+      panelStatus.textContent = "Could not close Form Helper. Use Chrome’s native close button.";
+    } finally {
+      closePanel.disabled = false;
+    }
+  });
+}
+
 let pageRequest = 0;
 let activeTabId;
 let savedExclusions = "";
 exclusionsInput.maxLength = MAX_EXCLUSIONS_TEXT;
 
-const navigation = document.querySelectorAll("[data-section]");
+const navigation = [...document.querySelectorAll("[data-section]")];
+let sectionChanged = false;
 const panelContent = document.querySelector("#panel-content");
 const calculator = document.querySelector("#calculator");
 const references = document.querySelector("#references");
@@ -66,22 +87,26 @@ const verification = document.querySelector("#verification");
 const differences = document.querySelector("#form-differences");
 const scrollMap = document.querySelector("#scroll-map");
 const sectionTitle = document.querySelector("#section-title");
-for (const button of navigation) {
-  button.addEventListener("click", () => {
-    if (button.hasAttribute("aria-current")) return;
-    for (const item of navigation) item.removeAttribute("aria-current");
-    button.setAttribute("aria-current", "true");
-    sectionTitle.textContent = button.getAttribute("aria-label");
-    panelContent.scrollTop = 0;
-    const section = button.dataset.section;
-    calculator.hidden = section !== "calculator";
-    references.hidden = section !== "references";
-    verification.hidden = section !== "verification";
-    differences.hidden = section !== "differences";
-    formPanel.setOpen(!differences.hidden);
-    scrollMap.hidden = section !== "scroll-map";
-    scrollMapPanel.setOpen(!scrollMap.hidden);
-  });
+function showSection(section) {
+  const button = navigation.find(item => item.dataset.section === section);
+  if (!button || button.hasAttribute("aria-current")) return;
+  for (const item of navigation) item.removeAttribute("aria-current");
+  button.setAttribute("aria-current", "true");
+  sectionTitle.textContent = button.getAttribute("aria-label");
+  calculator.hidden = section !== "calculator";
+  references.hidden = section !== "references";
+  verification.hidden = section !== "verification";
+  differences.hidden = section !== "differences";
+  scrollMap.hidden = section !== "scroll-map";
+  formPanel.setOpen(!differences.hidden);
+  scrollMapPanel.setOpen(!scrollMap.hidden);
+  panelContent.scrollTop = 0;
+}
+
+function resetSection() {
+  sectionChanged = true;
+  showSection(DEFAULT_PANEL_SECTION);
+  panelStatus.textContent = "";
 }
 
 async function send(message) {
@@ -193,6 +218,7 @@ clearButton.addEventListener("click", async () => {
     applyExclusions([], true);
     themeStatus.textContent = "";
     refreshTheme();
+    resetSection();
     resetCalculator();
     referencePanel.reset();
     verificationPanel.clearPage();
@@ -243,7 +269,12 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   }
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "session" && Object.hasOwn(changes, PAGE_PREFIX + activeTabId)) refreshPage();
+  if (area === "session") {
+    if (Object.hasOwn(changes, PAGE_PREFIX + activeTabId)) refreshPage();
+    if (Object.hasOwn(changes, PANEL_SECTION_KEY) && changes[PANEL_SECTION_KEY].newValue === undefined) {
+      resetSection();
+    }
+  }
   if (area === "local" && Object.hasOwn(changes, EXCLUSIONS_KEY)) {
     refreshExclusions(changes[EXCLUSIONS_KEY].newValue === undefined);
   }
@@ -252,10 +283,28 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 setSettingsBusy(true);
 refreshTheme();
+const initialChoices = send({ type: "read-panel-choices" });
 const [initialTab] = await chrome.tabs.query({ active: true, windowId });
 activeTabId ??= initialTab?.id;
+for (const button of navigation) {
+  button.addEventListener("click", async () => {
+    sectionChanged = true;
+    const section = button.dataset.section;
+    showSection(section);
+    panelStatus.textContent = "";
+    const reply = await send({ type: "save-panel-choice", key: PANEL_SECTION_KEY, value: section });
+    if (reply.status !== "ok" && button.hasAttribute("aria-current")) {
+      panelStatus.textContent = "Could not remember the selected feature.";
+    }
+  });
+}
+
+const restoreSection = initialChoices.then(reply => {
+  if (!sectionChanged && reply.status === "ok") showSection(reply.section);
+});
 const [resetCalculator] = await Promise.all([
-  setupCalculator(send), refreshPage(), refreshExclusions(), referencePanel.refresh(), verificationPanel.refresh()
+  setupCalculator(send, initialChoices), refreshPage(), refreshExclusions(), referencePanel.refresh(),
+  verificationPanel.refresh(), restoreSection
 ]);
 connectButton.disabled = false;
 setSettingsBusy(false);
