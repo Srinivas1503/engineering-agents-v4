@@ -281,7 +281,7 @@
     return box.right > box.left && box.bottom > box.top ? box : null;
   }
 
-  function selectionCandidates(root, region, exclusions, includeFieldHint) {
+  function selectionCandidates(root, region, exclusions, { includeFieldHint, preserveTextSpacing }) {
     const candidates = [];
     let limited = false;
     let full = false;
@@ -371,7 +371,8 @@
       if (!rects.some(rect => intersect(rect, clip))) return;
       if (rects.every(rect => rect.left >= clip.left && rect.top >= clip.top
         && rect.right <= clip.right && rect.bottom <= clip.bottom)) {
-        add({ kind: "text", text: node.data.trim() });
+        const preserve = preserveTextSpacing && ["pre", "pre-wrap", "break-spaces"].includes(getComputedStyle(parent).whiteSpace);
+        add({ kind: "text", text: preserve ? node.data : node.data.trim() });
         return;
       }
       let offset = 0;
@@ -435,7 +436,7 @@
     event.stopImmediatePropagation();
   }
 
-  function startSelection(exclusions, includeFieldHint, reply) {
+  function startSelection(exclusions, captureOptions, reply) {
     const host = document.createElement("div");
     host.setAttribute("data-form-helper-ui", "");
     host.setAttribute("aria-hidden", "true");
@@ -534,7 +535,7 @@
       try {
         const target = !isDrag && start.target?.isConnected && start.target === targetAt(x, y) ? start.target : null;
         const result = selectionCandidates(isDrag ? document.body : target,
-          isDrag ? rectangle(x, y) : null, exclusions, includeFieldHint);
+          isDrag ? rectangle(x, y) : null, exclusions, captureOptions);
         complete = { status: result.candidates.length ? "captured" : "empty", ...result };
       } catch {
         complete = { status: "unavailable" };
@@ -619,7 +620,11 @@
         return;
       }
       context = null;
-      cancel = startSelection(new Set(message.exclusions), message.includeFieldHint === true, result => {
+      const options = {
+        includeFieldHint: message.includeFieldHint === true,
+        preserveTextSpacing: message.preserveTextSpacing === true
+      };
+      cancel = startSelection(new Set(message.exclusions), options, result => {
         try { port.postMessage(result); } catch { /* The requester closed the port. */ }
       });
       stopSelection = cancel;

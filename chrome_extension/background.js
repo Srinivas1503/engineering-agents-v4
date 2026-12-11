@@ -4,7 +4,7 @@ import {
   saveExclusions, savePanelChoice, saveTheme, setCalculatorEntries, setPage, withoutReferenceDraft
 } from "./storage.js";
 import { MAX_NUMBER_TEXT, capturedNumbers, parseNumber } from "./features/calculator.js";
-import { getReferenceView, updateReferences } from "./features/references.js";
+import { getReferenceCaptureTarget, getReferenceView, updateReferences } from "./features/references.js";
 import { addVerification, getVerificationView, updateVerification } from "./features/verification.js";
 import { readFormDifferences, updateFormDifferences } from "./features/form-differences.js";
 
@@ -91,8 +91,14 @@ async function handlePanelMessage(message, sender) {
       const page = await getConnectedPage(message, true);
       return { status: "ok", ...view, draft: page?.referenceDraft ?? null };
     }
-    case "references-update":
-      return { status: await handleReferenceUpdate(message) };
+    case "references-update": {
+      const status = await handleReferenceUpdate(message);
+      const request = selection;
+      if (request?.reference && !await referenceTargetIsCurrent(request).catch(() => false)) {
+        finishSelection(request, { status: "cancelled" });
+      }
+      return { status };
+    }
     case "verification-read":
       return { status: "ok", ...await getVerificationView(await getConnectedPage(message)) };
     case "verification-update":
@@ -128,10 +134,67 @@ function finishSelection(request, result) {
   if (!request || selection !== request) return;
   selection = undefined;
   clearTimeout(request.timer);
+  if (request.confirmReference) request.owner.onMessage.removeListener(request.confirmReference);
   request.pagePort?.disconnect();
   if (result) {
     try { request.owner.postMessage(result); } catch { /* The panel already closed. */ }
   }
+}
+
+async function referenceTargetIsCurrent(request) {
+  const { profileId, fieldId, profileName, fieldName, value } = request.reference;
+  const current = await getReferenceCaptureTarget(profileId, fieldId);
+  return current?.profileName === profileName && current.fieldName === fieldName && current.value === value;
+}
+
+async function previewReference(request, page, result) {
+  const current = await referenceTargetIsCurrent(request);
+  if (selection !== request) return;
+  if (!current) {
+    finishSelection(request, { status: "cancelled" });
+    return;
+  }
+  const values = [...new Set(result.candidates.flatMap(candidate => {
+    const value = candidate.kind === "text" ? candidate.text : candidate.value;
+    if (typeof value === "boolean") return [String(value)];
+    return (Array.isArray(value) ? value : [value]).map(referenceText).filter(text => text?.trim());
+  }))];
+  if (!values.length) {
+    finishSelection(request, { status: "empty", limited: result.limited });
+    return;
+  }
+  const visible = values.slice(0, 60);
+  const pagePort = request.pagePort;
+  request.pagePort = undefined;
+  pagePort.disconnect();
+  clearTimeout(request.timer);
+  request.timer = setTimeout(() => finishSelection(request, { status: "cancelled" }), 60000);
+
+  request.confirmReference = message => {
+    request.owner.onMessage.removeListener(request.confirmReference);
+    enqueue(async () => {
+      if (selection !== request) return;
+      if (message?.type !== "apply" || !Number.isInteger(message.index) || !Object.hasOwn(visible, message.index)
+        || (request.reference.value !== "" && message.confirmed !== true)) {
+        finishSelection(request, { status: "unavailable" });
+        return;
+      }
+      const source = await getConnectedPage(request);
+      const current = source?.documentId === page.documentId && await referenceTargetIsCurrent(request);
+      if (selection !== request) return;
+      if (!current) {
+        finishSelection(request, { status: "cancelled" });
+        return;
+      }
+      const { profileId, fieldId, fieldName } = request.reference;
+      const status = await updateReferences({ action: "set-field", profileId, fieldId, name: fieldName,
+        value: visible[message.index] }, undefined, () => selection === request);
+      finishSelection(request, { status: status === "ok" ? "applied" : status });
+    }).catch(() => finishSelection(request, { status: "unavailable" }));
+  };
+  request.owner.onMessage.addListener(request.confirmReference);
+  request.owner.postMessage({ status: "preview", target: request.reference, values: visible,
+    limited: result.limited || visible.length < values.length });
 }
 
 function cancelTabSelection(tabId) {
@@ -175,7 +238,7 @@ chrome.runtime.onConnect.addListener(owner => {
     owner.onMessage.removeListener(start);
     if (message?.type !== "start" || !Number.isInteger(message.tabId) || message.tabId < 0
       || !Number.isInteger(message.windowId) || message.windowId < 0
-      || (message.feature !== undefined && message.feature !== "calculator") || selection) {
+      || (message.feature !== undefined && !["calculator", "references"].includes(message.feature)) || selection) {
       owner.postMessage({ status: selection ? "busy" : "unavailable" });
       return;
     }
@@ -187,8 +250,11 @@ chrome.runtime.onConnect.addListener(owner => {
       if (selection !== request) return;
       const page = await getConnectedPage(request);
       const exclusions = await getExclusions();
+      if (message.feature === "references") {
+        request.reference = await getReferenceCaptureTarget(message.profileId, message.fieldId);
+      }
       if (selection !== request) return;
-      if (!page) {
+      if (!page || (message.feature === "references" && !request.reference)) {
         finishSelection(request, { status: "unavailable" });
         return;
       }
@@ -205,6 +271,10 @@ chrome.runtime.onConnect.addListener(owner => {
             return;
           }
           const accepted = validatedSelection(result);
+          if (request.reference && accepted.status === "captured") {
+            await previewReference(request, page, accepted);
+            return;
+          }
           finishSelection(request, calculator && accepted.status === "captured"
             ? await addCapturedNumbers(accepted, request) : accepted);
         }).catch(() => finishSelection(request, { status: "unavailable" }));
@@ -212,9 +282,12 @@ chrome.runtime.onConnect.addListener(owner => {
       pagePort.onMessage.addListener(receive);
       pagePort.onDisconnect.addListener(() => {
         void chrome.runtime.lastError;
-        finishSelection(request, { status: "cancelled" });
+        if (request.pagePort === pagePort) finishSelection(request, { status: "cancelled" });
       });
-      pagePort.postMessage({ exclusions, ...(calculator && { includeFieldHint: true }) });
+      pagePort.postMessage({
+        exclusions, ...(calculator && { includeFieldHint: true }),
+        ...(request.reference && { preserveTextSpacing: true })
+      });
     }).catch(() => finishSelection(request, { status: "unavailable" }));
   }
   owner.onMessage.addListener(start);

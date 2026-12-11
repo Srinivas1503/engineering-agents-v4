@@ -8,6 +8,20 @@ function nameInUse(items, name, id) {
   return items.some(item => item.id !== id && item.name.toLowerCase() === normalized);
 }
 
+const personalFields = [
+  "Full Name", "First Name", "Middle Name", "Last Name", "Phone Number", "Email Address",
+  "Date of Birth", "Address Line 1", "Address Line 2", "City", "State", "PIN / ZIP Code", "Country"
+];
+
+export async function getReferenceCaptureTarget(profileId, fieldId) {
+  if (typeof profileId !== "string" || typeof fieldId !== "string") return null;
+  const { profiles, activeId } = await getReferenceState();
+  if (profileId !== activeId) return null;
+  const profile = profiles.find(item => item.id === profileId);
+  const field = profile?.fields.find(item => item.id === fieldId);
+  return field ? { profileId, fieldId, profileName: profile.name, fieldName: field.name, value: field.value } : null;
+}
+
 export async function getReferenceView() {
   const { profiles, activeId, saved } = await getReferenceState();
   const active = profiles.find(profile => profile.id === activeId) ?? null;
@@ -17,7 +31,7 @@ export async function getReferenceView() {
   return { profiles: profiles.map(({ id, name }) => ({ id, name })), active, storageStatus };
 }
 
-export async function updateReferences(message, capture) {
+export async function updateReferences(message, capture, canSave) {
   const { action, profileId, fieldId } = message;
   const state = await getReferenceState();
   const previousActive = state.activeId;
@@ -34,9 +48,13 @@ export async function updateReferences(message, capture) {
       if (action === "rename") {
         profile.name = name;
       } else {
+        const template = message.template ?? "blank";
+        if (template !== "blank" && template !== "personal") return "invalid-template";
         if (state.profiles.length >= PROFILE_LIMIT) return "profile-limit";
         state.activeId = crypto.randomUUID();
-        state.profiles.push({ id: state.activeId, name, fields: [] });
+        const fields = template === "personal"
+          ? personalFields.map(name => ({ id: crypto.randomUUID(), name, value: "" })) : [];
+        state.profiles.push({ id: state.activeId, name, fields });
       }
       break;
     }
@@ -89,11 +107,12 @@ export async function updateReferences(message, capture) {
     default:
       return "error";
   }
-  await saveReferenceState(state, capture, previousActive !== state.activeId ? {} : invalidation);
-  return "ok";
+  const saved = await saveReferenceState(state, capture, previousActive !== state.activeId ? {} : invalidation, canSave);
+  return saved ? "ok" : "cancelled";
 }
 
 const messages = {
+  "invalid-template": "Choose Personal Profile or Blank Profile.",
   "invalid-name": "Enter a name of 1 to 100 characters.",
   "invalid-value": "Enter a value of up to 1,500 characters.",
   "duplicate-name": "That name is already in use.",
@@ -119,6 +138,7 @@ export function setupReferences(send, context) {
   const select = document.querySelector("#reference-active");
   const profileForm = document.querySelector("#reference-profile");
   const profileName = document.querySelector("#reference-profile-name");
+  const template = document.querySelector("#reference-template");
   const rename = document.querySelector("#reference-rename");
   const remove = document.querySelector("#reference-delete");
   const persist = document.querySelector("#reference-persist");
@@ -133,6 +153,14 @@ export function setupReferences(send, context) {
   const captureText = document.querySelector("#reference-capture-text");
   const useCapture = document.querySelector("#reference-use-capture");
   const discard = document.querySelector("#reference-discard");
+  const preview = document.querySelector("#reference-preview");
+  const previewTarget = document.querySelector("#reference-preview-target");
+  const previewExisting = document.querySelector("#reference-preview-existing");
+  const previewCurrent = document.querySelector("#reference-preview-current");
+  const candidates = document.querySelector("#reference-candidates");
+  const previewValue = document.querySelector("#reference-preview-value");
+  const apply = document.querySelector("#reference-apply");
+  const cancelDirect = document.querySelector("#reference-cancel-capture");
   const status = document.querySelector("#reference-status");
   let active = null;
   let draft = null;
@@ -140,6 +168,106 @@ export function setupReferences(send, context) {
   let fieldId = null;
   let request = 0;
   let busy = false;
+  let direct;
+
+  function closeDirectCapture(message, restoreFocus = false) {
+    const trigger = direct?.trigger;
+    const focused = document.activeElement;
+    const returnFocus = restoreFocus && !preview.hidden
+      && (focused === document.body || preview.contains(focused));
+    const port = direct?.port;
+    direct = undefined;
+    port?.disconnect();
+    preview.hidden = true;
+    cancelDirect.disabled = false;
+    candidates.replaceChildren();
+    previewTarget.textContent = previewCurrent.textContent = previewValue.textContent = "";
+    if (message) status.textContent = message;
+    if (returnFocus) (trigger?.isConnected ? trigger : select).focus();
+  }
+
+  function renderCandidate() {
+    const choice = candidates.value === "" ? undefined : direct?.values?.[Number(candidates.value)];
+    previewValue.textContent = choice ?? "";
+    apply.disabled = choice === undefined;
+  }
+
+  function startDirectCapture(field, trigger) {
+    if (busy || !active || direct?.applying) return;
+    closeDirectCapture();
+    try {
+      const port = chrome.runtime.connect({ name: "form-helper-selection" });
+      const operation = { port, profileId: active.id, profileName: active.name, field, trigger };
+      direct = operation;
+      status.textContent = `Select a value for ${operation.profileName} · ${field.name}. Press Escape to cancel.`;
+      port.onMessage.addListener(reply => {
+        if (direct !== operation) return;
+        if (reply.status === "preview") {
+          operation.values = reply.values;
+          previewTarget.textContent = `${reply.target.profileName} · ${reply.target.fieldName}`;
+          previewExisting.hidden = reply.target.value === "";
+          previewCurrent.textContent = reply.target.value;
+          apply.textContent = previewExisting.hidden ? "Use value" : "Replace value";
+          const options = reply.values.map((text, index) => {
+            const option = document.createElement("option");
+            option.value = String(index);
+            const excerpt = text.length > 80 ? text.slice(0, 80) + "…" : text;
+            option.textContent = reply.values.length > 1 ? `${index + 1}. ${excerpt}` : excerpt;
+            return option;
+          });
+          if (options.length > 1) {
+            const placeholder = document.createElement("option");
+            placeholder.value = "";
+            placeholder.textContent = "Choose a captured value";
+            options.unshift(placeholder);
+          }
+          candidates.replaceChildren(...options);
+          candidates.value = options[0].value;
+          candidates.disabled = false;
+          renderCandidate();
+          preview.hidden = false;
+          status.textContent = reply.limited ? "Selection limit reached. Review the available values." : "";
+          (options.length > 1 ? candidates : apply).focus();
+          return;
+        }
+        const messages = {
+          applied: "Reference value updated.",
+          busy: "Finish the current page selection first.",
+          unavailable: "Could not capture this value. Check the page connection and try again.",
+          cancelled: "Capture cancelled. Check the active profile and field before trying again.",
+          empty: "No eligible value found. Try another selection."
+        };
+        closeDirectCapture(messages[reply.status] ?? "Could not update the reference value.", true);
+      });
+      port.onDisconnect.addListener(() => {
+        void chrome.runtime.lastError;
+        if (direct === operation) closeDirectCapture("Capture ended. Try again.", true);
+      });
+      port.postMessage({ type: "start", feature: "references", profileId: active.id, fieldId: field.id, ...context() });
+    } catch {
+      closeDirectCapture("Could not start capture. Try again.");
+    }
+  }
+
+  candidates.addEventListener("change", renderCandidate);
+  apply.addEventListener("click", () => {
+    if (!direct?.values || apply.disabled || direct.applying) return;
+    direct.applying = true;
+    candidates.disabled = apply.disabled = cancelDirect.disabled = true;
+    try {
+      direct.port.postMessage({ type: "apply", index: Number(candidates.value), confirmed: !previewExisting.hidden });
+    } catch {
+      closeDirectCapture("Could not apply the captured value. Try again.", true);
+    }
+  });
+  cancelDirect.addEventListener("click", () => {
+    if (!direct?.applying) closeDirectCapture("Capture cancelled.", true);
+  });
+  controls.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !direct || direct.applying) return;
+    event.preventDefault();
+    closeDirectCapture("Capture cancelled.", true);
+  });
 
   function resetField() {
     fieldId = null;
@@ -153,6 +281,7 @@ export function setupReferences(send, context) {
   }
 
   function clearCapture() {
+    closeDirectCapture(direct ? "Capture cancelled." : "");
     request++;
     draft = null;
     if (chosenDraft) resetField();
@@ -187,6 +316,13 @@ export function setupReferences(send, context) {
       resetField();
       profileName.value = "";
     }
+    if (direct && !direct.applying) {
+      const field = reply.active?.fields.find(item => item.id === direct.field.id);
+      if (reply.active?.id !== direct.profileId || reply.active.name !== direct.profileName
+        || field?.name !== direct.field.name || field?.value !== direct.field.value) {
+        closeDirectCapture("Capture cancelled because the profile or field changed.");
+      }
+    }
     active = reply.active;
     draft = reply.draft;
     if ((fieldId && !active?.fields.some(item => item.id === fieldId))
@@ -217,6 +353,11 @@ export function setupReferences(send, context) {
       name.textContent = field.name;
       const value = document.createElement("span");
       value.textContent = field.value || "(empty)";
+      const capture = document.createElement("button");
+      capture.type = "button";
+      capture.textContent = "Capture";
+      capture.dataset.action = "capture";
+      capture.setAttribute("aria-label", `Capture value for ${field.name}`);
       const edit = document.createElement("button");
       edit.type = "button";
       edit.textContent = "Edit";
@@ -227,7 +368,7 @@ export function setupReferences(send, context) {
       removeField.textContent = "Remove";
       removeField.dataset.action = "delete-field";
       removeField.setAttribute("aria-label", `Remove ${field.name}`);
-      row.append(name, value, edit, removeField);
+      row.append(name, value, capture, edit, removeField);
       return row;
     }));
   }
@@ -245,7 +386,7 @@ export function setupReferences(send, context) {
   select.addEventListener("change", () => update("select", { profileId: select.value }));
   profileForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (await update(event.submitter === rename ? "rename" : "create", { name: profileName.value })) profileName.value = "";
+    if (await update(event.submitter === rename ? "rename" : "create", { name: profileName.value, template: template.value })) profileName.value = "";
   });
   remove.addEventListener("click", () => update("delete"));
   persist.addEventListener("click", () => update("persist"));
@@ -277,6 +418,10 @@ export function setupReferences(send, context) {
     }
     const field = active?.fields.find(item => item.id === id);
     if (!field) return;
+    if (button.dataset.action === "capture") {
+      startDirectCapture(field, button);
+      return;
+    }
     resetField();
     fieldId = field.id;
     fieldName.value = field.name;

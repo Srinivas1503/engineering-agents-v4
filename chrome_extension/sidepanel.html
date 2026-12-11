@@ -107,6 +107,11 @@
         <form id="reference-profile">
           <label for="reference-profile-name">New profile name</label>
           <input id="reference-profile-name" autocomplete="off" spellcheck="false">
+          <label for="reference-template">Profile template</label>
+          <select id="reference-template">
+            <option value="blank">Blank Profile</option>
+            <option value="personal">Personal Profile</option>
+          </select>
           <div class="reference-actions">
             <button type="submit">Create profile</button>
             <button id="reference-rename" type="submit" disabled>Rename active</button>
@@ -124,6 +129,21 @@
             <button id="reference-discard" type="button">Discard</button>
           </div>
         </div>
+        <fieldset id="reference-preview" hidden>
+          <legend>Capture reference value</legend>
+          <p id="reference-preview-target"></p>
+          <div id="reference-preview-existing" hidden>
+            <strong>Current value</strong>
+            <p id="reference-preview-current"></p>
+          </div>
+          <label for="reference-candidates">Captured value</label>
+          <select id="reference-candidates"></select>
+          <p id="reference-preview-value" aria-live="polite"></p>
+          <div class="reference-actions">
+            <button id="reference-apply" type="button" disabled>Use value</button>
+            <button id="reference-cancel-capture" type="button">Cancel capture</button>
+          </div>
+        </fieldset>
         <ul id="reference-fields" aria-label="Reference fields"></ul>
         <form id="reference-field" hidden>
           <label for="reference-field-name">Field name</label>
