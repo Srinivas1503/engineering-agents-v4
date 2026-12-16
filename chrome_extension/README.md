@@ -6,6 +6,8 @@ Form Helper is a read-only Chrome extension for working with webpages and online
 
 Form Helper v1.3.0 adds a Quick Actions switch, smoother capture feedback, checkpoint-to-checkpoint comparisons, and downloadable pre-submission copies. [v1.3.0 release and test results](PROGRESS.md#version-130-release)
 
+The v1.4.0 development build also includes reference templates and optional Gemini mapping suggestions. See the [AI-02 test record](PROGRESS.md#ai-02-implementation-and-checks) for current acceptance status.
+
 - Scroll Map was removed, leaving four primary sections. The shared selection engine supports clicks and rectangular regions. Calculator can capture multiple values from a region and lets users deselect individual entries.
 - References offers Personal and Blank Profile templates and direct field capture with review before replacing an existing value.
 - Verification offers automatic suggestions, manual mapping, saved mapping reuse, Verify All, and a reference-aware overview with coverage, outcomes, and filters.
@@ -30,7 +32,7 @@ On each page you want to inspect, click the pinned icon and choose **Connect to 
 
 Use the theme menu in the panel header to choose **System**, **Light**, or **Dark**. System follows your device’s appearance, including changes while the panel is open. Form Helper remembers your choice on this device.
 
-The header and four feature buttons stay visible while you scroll the content. Use the **Quick Actions** switch in the header to show or hide the toolbar for page selections. Open **Privacy settings** below the active feature to manage exclusions or clear stored data. The Quick Actions setting persists on this device. Clearing stored data restores Quick Actions to its default on setting, returns the theme to System, and clears the remembered feature and calculator operation.
+The header and feature buttons stay visible while you scroll the content. Use the **Quick Actions** switch in the header to show or hide the toolbar for page selections. Open **Privacy settings** below the active feature to manage exclusions or clear stored data. The Quick Actions setting persists on this device. Clearing stored data restores Quick Actions to its default on setting, returns the theme to System, and clears the remembered feature and calculator operation.
 
 ## Close and reopen Form Helper
 
@@ -79,7 +81,7 @@ Calculations allow at most one explicit currency marker among the selected entri
 ## Run the local test
 
 1. At `chrome://extensions`, open **Details** for Form Helper and turn on **Allow access to file URLs**. In Chrome, press **Ctrl+O** and open `test-page.html` from this project. Check that the address starts with `file:///`. With that tab active, click Form Helper's pinned toolbar icon and select **Connect to page**. If the panel was already open through Chrome's side panel menu, close it before clicking the toolbar icon.
-2. Switch among the four sections and confirm each shows its controls.
+2. Switch among the feature sections and confirm each shows its controls.
 3. Highlight a number in an ordinary paragraph and choose **Add to Calculator** from the context menu. Try selected text inside the Customer name input with **Save as Reference Value** to check the supported field-selection path.
 4. Try the one-time code, card number, security code, sign-in name, and masked fixtures. When the menu is available and its source can be verified, expect **Excluded field** with no value added. Chrome may hide the menu or provide an unverifiable source for controls such as password and file inputs.
 5. Open **Privacy settings**. Check selected text in Internal note, then add `internal-note` or `internal_note` in **Additional field exclusions**. Changing the list should clear the previous eligibility result. Repeat the check and expect **Excluded field** when the source is verified. Reopen the panel to check that the setting persists. With panels open in two Chrome windows, edit the exclusions in one and save a change from the other. The first panel should keep its unsaved edit.
@@ -169,6 +171,47 @@ To test manual and saved mappings in Chrome, confirm two controls against one fi
 
 Each tab and document keeps its own temporary highlight checklist, form results, and comparison options. Highlight labels and names can suggest a reference field for review. Values are compared as strings, with case and whitespace options off by default. Results record the values at the time they were checked.
 
+### Gemini-assisted verification mapping
+
+Open **AI Response → Gemini settings**. Enter a model ID supported by your Gemini Developer API account and a Google AI Studio API key, enable suggestions, save, and explicitly grant Gemini access. The key stays in trusted browser session storage. You can disable Gemini or remove the key from the same settings.
+
+In **Verification**, connect to a page, select a form and select an active reference profile with values. Use the existing saved and deterministic mapping controls, then click **AI Suggest Mappings**. The AI Response tab shows the exact metadata Gemini would receive. Review it and choose **Send reviewed metadata to Gemini** only if it is appropriate. You can switch feature tabs as the response streams or cancel from **AI Response**. Failed attempts stay separate. **Final Response** and **Copy validated response** are available only after validation.
+
+Return to **Verification** to confirm, reject or change an AI suggestion. **Verify All** compares values locally after you confirm associations. It never makes a Gemini request. AI configuration alone and previewing metadata make no API requests.
+
+#### AI-02 native Chrome checks with a mock
+
+Use the **AI metadata fixture** in `test-page.html`. Give the Personal Profile fictional Full Name, City and Phone Number values. In AI Response, use the fictional model ID `gemini-fixture` and fake key `FAKE_KEY_NOT_A_REAL_CREDENTIAL`. Enable Gemini and grant the optional host permission. Before sending any metadata, open DevTools for the **extension side panel** and install this mock in its console. It replaces fetch only in that panel until the panel is reloaded or closed.
+
+```js
+globalThis.fetch = async (_url, { body, signal }) => {
+  const prompt = JSON.parse(body).contents[0].parts[0].text;
+  const { sources, targets } = JSON.parse(prompt.split("\nReviewed metadata:\n").at(-1));
+  const source = sources.find(field => field.label === "Legal Name");
+  const target = targets.find(field => field.label === "Full Name");
+  const mappings = source && target ? [{ source: source.id, target: target.id, reason: "Both describe a full name." }] : [];
+  const unresolved = sources.filter(field => field !== source || !mappings.length).map(field => field.id);
+  const answer = JSON.stringify({ mappings, unresolved });
+  const encode = (text, finishReason) => new TextEncoder().encode("data: " + JSON.stringify({
+    candidates: [{ index: 0, content: { parts: [{ text }] }, finishReason }]
+  }) + "\n\n");
+  return new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(encode(answer.slice(0, 12)));
+      const timer = setTimeout(() => {
+        controller.enqueue(encode(answer.slice(12), "STOP"));
+        controller.close();
+      }, 1000);
+      signal.addEventListener("abort", () => { clearTimeout(timer); controller.error(signal.reason); }, { once: true });
+    }
+  }), { headers: { "Content-Type": "text/event-stream" } });
+};
+```
+
+1. Choose **Contact Form** and click **AI Suggest Mappings**. Check that labels such as **Legal Name** and **Municipality** appear with opaque IDs. Verify that the filled values, private names and IDs, selected choice, placeholder, and PIN are absent. Cancel once during preview, then prepare and send again.
+2. Watch the first fragment before the validated response appears. Switch to Calculator during the request. Return to Verification, confirm or change the suggestion, and run **Verify All**. Confirm the website values never changed and that saved mappings still work.
+3. Prepare a fresh request and cancel while it streams. Repeat with New Record, a profile change, a form replacement and native panel close. For the replacement check, replace `#ai-metadata-fixture` with a clone in the fixture page’s console without navigating. Verify no late suggestions appear. Reinstall the mock after reopening the panel. Revoke Gemini access and test permission denial. Check that ordinary Calculator, References, Verification and Differences still work with Gemini disabled.
+
 ### Form Differences checks
 
 #### Detailed comparison
@@ -241,7 +284,7 @@ Use this checklist for future native regression runs. The release approver repor
 ### Phase 11 upgrade check
 
 1. Reload the unpacked extension from `chrome://extensions`. Reload the fixture tab, then reopen Form Helper from its toolbar icon and connect.
-2. Confirm exactly four feature buttons appear. Tab through them and check the layout in Light, Dark and System at narrow and wide panel widths.
+2. Confirm the four local feature buttons appear, plus AI Response in the v1.4.0 development build. Tab through them and check the layout in Light, Dark and System at narrow and wide panel widths.
 3. With the panel closed, open the extension service worker console and run `await chrome.storage.session.set({ panelSection: "scroll-map", calculatorOperation: "average" })` to simulate a legacy choice. Open the panel and expect Calculator with Average selected. In the console, run `await chrome.storage.session.get("panelSection")` and confirm the stored value is `calculator`. Choose Form Differences, then close and reopen to verify the new choice restores.
 4. Run the four feature checks above, including all three context menus, **Locate Field**, sensitive and custom exclusions, and local form submission. Check native close and toolbar reopen.
 5. In a test installation of v1.1.0, save a fictional reference profile, a theme, and a field exclusion. Update the existing installation and verify that the saved profile and its leading zeros, the theme, and the exclusion are still present. Keep this upgrade check separate from the simulated legacy navigation check above.
@@ -282,14 +325,20 @@ The engine captures bounded results from the visible main document. Text is retu
 | `activeTab`, `scripting` | Connect an explicitly authorized tab by injecting the content script on demand. |
 | `contextMenus` | Offer Add to Calculator, Save as Reference Value and Verify Against Reference. |
 | `storage` | Keep calculator entries, connections, working references, checklists, mappings, and form snapshots for the session. Store explicitly saved profiles, form mapping identifiers, and preferences locally. |
+| Optional Gemini host access | Send explicitly reviewed metadata to `generativelanguage.googleapis.com` for mapping suggestions. |
 
-The extension works locally. It uses `chrome.storage.session` for working profiles, pending captures, calculator numbers and the selected operation, the selected feature, verification checklists, form snapshots, checkpoints, and connection metadata. It keeps explicitly saved profiles and mappings, template definitions, custom exclusions and the selected theme in `chrome.storage.local`, restricted to trusted extension contexts. Exclusions apply across pages and match exact, case-sensitive field names or IDs. **Clear stored data** removes the stored records and clears the live page connection. Form values, file contents and form submission are left alone.
+Existing features work locally. When you choose to send reviewed metadata, Gemini receives the projected form structure and temporary field IDs. The filter replaces allowed labels and descriptions with a fixed vocabulary. It does not make the request anonymous. Field types, order, groups and approved labels can still reveal the purpose or context of a form. Review each preview before sending. Actual form and reference values stay local.
+
+The API key and Gemini settings use trusted `chrome.storage.session`, which clears when the browser session ends. The extension sends the key to Google in the authentication header for the Gemini request. Session storage is not a secure vault. Privileged extension pages, browser debugging tools and a compromised browser or extension can access a browser-held key. **Remove key** clears the local credential and stops pending retries. It does not revoke the key with Google or retract a request already sent. Gemini host permission can be revoked separately in Chrome. Responses are temporary and are held in the originating panel, without a saved history.
+
+The extension uses `chrome.storage.session` for working profiles, pending captures, calculator numbers and the selected operation, the selected feature, verification checklists, form snapshots, checkpoints, and connection metadata. It keeps explicitly saved profiles and mappings, template definitions, custom exclusions and the selected theme in `chrome.storage.local`, restricted to trusted extension contexts. Exclusions apply across pages and match exact, case-sensitive field names or IDs. **Clear stored data** removes the stored records and clears the live page connection. Form values, file contents and form submission are left alone.
 
 ## Known limitations
 
 - Capture needs a connected main document. The native context menu and Quick Actions support highlights within a single DOM text node. Use the shared element or rectangle picker for content spread across nodes. Some controls, including native number inputs, may not expose native text selection positions.
 - Sensitive-field detection is best-effort and uses field types, identifiers, labels, fieldset captions, autocomplete hints, and CSS text masking. A site can render sensitive data as ordinary text or use a custom control the extension cannot identify. The local fixture includes a fictional one-time-code group whose individual inputs have neutral names.
 - Page capture and form comparison are scoped to the connected main document. Chrome restricts access to internal pages and local files without file URL permission.
+- Gemini suggestions may be wrong even when the response passes validation. Some labels are omitted, and forms without usable approved metadata still need local mapping.
 - On Chrome versions without the programmatic close API, the header close button is unavailable. Use Chrome’s native close control, then reopen Form Helper from its toolbar icon.
 - See the [v1.2.0 release record](PROGRESS.md#version-120-release) for automated evidence and the manual acceptance result.
 
@@ -299,6 +348,7 @@ The extension works locally. It uses `chrome.storage.session` for working profil
 | --- | --- |
 | `manifest.json`, `background.js` | Manifest, worker, menu registration and message routing. |
 | `content.js`, `storage.js` | Document connection, source eligibility and reusable field exclusions, plus validated storage. |
+| `ai-service.js` | Metadata projection, Gemini session configuration, streaming, validation and retry handling. |
 | `sidepanel.html`, `sidepanel.css`, `sidepanel.js` | Panel navigation, connection status and privacy controls. |
 | `features/calculator.js` | Number parsing, arithmetic, calculator controls and result copying. |
 | `features/references.js` | Profile and field management, capture assignment and explicit saves. |

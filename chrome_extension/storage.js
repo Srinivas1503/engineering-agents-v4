@@ -44,7 +44,7 @@ const verificationReasons = {
 };
 
 const panelChoices = {
-  [PANEL_SECTION_KEY]: new Set([DEFAULT_PANEL_SECTION, "references", "verification", "differences"]),
+  [PANEL_SECTION_KEY]: new Set([DEFAULT_PANEL_SECTION, "references", "verification", "differences", "ai"]),
   [CALCULATOR_OPERATION_KEY]: new Set([
     DEFAULT_CALCULATOR_OPERATION, "average", "difference", "multiply", "divide", "percentage", "unit-price"
   ])
