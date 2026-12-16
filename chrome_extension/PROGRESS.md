@@ -509,3 +509,15 @@ ENHANCEMENTS_V2.md supersedes the original Scroll Map requirement and the corres
 - **Passed 711 assertions** in this review, including 701 rerun mocked regression, integration, fixture and static assertions and 10 compatibility assertions with representative earlier storage records. All 10 JavaScript files, the fixture script, and the Manifest V3 manifest parsed successfully. The compatibility checks are simulations of stored records.
 - Sensitive detection is best-effort. Capture is scoped to connected main documents and has size and visibility limits. Native highlights for the context menu and Quick Actions are limited to one text node, and clipboard behavior depends on Chrome and the document. Saved mapping reuse requires unique, stable context and field identifiers.
 - The next gate is the [native Chrome acceptance checklist](README.md#final-manual-acceptance-checklist). Record the browser versions, URL schemes, upgrade and persistence behavior, native selection and submission results, and any defects. Keep release approval and the version bump pending until the mandatory checks pass.
+
+## v1.4.0 planning review
+
+Planning only. Reviewed the requirements and the v1.3.0 source. See the [v1.4.0 implementation plan](PLAN.md#v140-implementation-plan) for phase scope, files, acceptance and test cases.
+
+| Phase | Status | Finding and next check |
+| --- | --- | --- |
+| AI-01 · Canonical schema, templates and rounded boxes | Planned | Profile storage currently retains field IDs, labels and values. Saved mappings use normalized target label hashes. Check additive storage and versioned lookup against earlier records, including label renames and ambiguous legacy identities. |
+| AI-02 · Sanitized structure, Gemini stream and verification suggestions | Planned | Current detection reads live values and includes local locator metadata. Add a distinct metadata-only read and run the optional stream in the panel outside the worker queue. Verify outbound payloads, retries, cancellation and context rejection with mocks. |
+| AI-03 · Local profile population and integration | Planned | Verification mapping assumes a nonempty expected value. Reuse association logic for empty import targets while keeping verification rules intact. Check fresh local review, overwrite confirmation, batch invalidation and v1.3.0 comparison and copy regressions. |
+
+Source and documentation review completed. Application implementation, automated behavior tests and native Chrome acceptance are pending. No live Gemini requests were made. The release and manifest version bump remain pending.

@@ -91,3 +91,36 @@
 - Perform regression checks after every phase.
 - Clearly distinguish actual test results from pending manual tests.
 - Do not execute Git commands. All Git operations are performed by the user.
+
+## AI Enhancement Development — v1.4.0
+
+- Read REQUIREMENTS.md, ENHANCEMENTS.md, ENHANCEMENTS_V2.md, ENHANCEMENTS_V3.md and ENHANCEMENTS_V4.md before implementing AI enhancements.
+- ENHANCEMENTS_V4.md takes precedence where requirements explicitly conflict.
+- Preserve all existing functionality and storage compatibility.
+- AI is optional and must not become a dependency for existing functionality.
+- Use vanilla JavaScript, HTML, CSS and native Chrome APIs.
+- Do not introduce Python, backend services, AI frameworks or SDKs.
+- Use Google AI Studio Gemini API through native fetch.
+- Only explicitly authorized Gemini API requests containing reviewed sanitized metadata are permitted.
+- Never send actual form or reference values to Gemini.
+- Never expose API keys to content scripts or host webpages.
+- Keep all LLM-specific prompt construction, API calls, streaming parsing, output parsing, custom validation and retry logic inside ai-service.js.
+- Define the required JSON structure inside the prompt.
+- Do not use responseSchema, responseJsonSchema or provider-enforced structured output functionality.
+- Implement output schema validation from scratch using JavaScript.
+- Allow a maximum of three retries after the initial attempt.
+- Use one streaming request per attempt.
+- Obtain the final response from the accumulated stream.
+- Never apply partial, invalid or stale AI responses.
+- Treat AI outputs as mapping suggestions requiring confirmation.
+- Keep actual reference population and verification deterministic and local.
+- Do not block unrelated extension operations while waiting for AI responses.
+- Preserve all original privacy and session isolation requirements.
+- Implement only the requested feature branch.
+- Keep changes small, targeted and maintainable.
+- Update PLAN.md, PROGRESS.md and README.md where appropriate.
+- Preserve previous development history.
+- Use fictional test data.
+- Clearly distinguish mocked tests, native Chrome tests and live Gemini tests.
+- Do not execute Git commands.
+- Do not access or modify files outside the current project directory.
