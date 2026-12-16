@@ -4,7 +4,9 @@ import {
 } from "../storage.js";
 import { compareReference, fieldKey, statusLabels, verificationExplanation } from "./verification.js";
 import { displayValue, listForms } from "./form-differences.js";
+import { CANONICAL_FIELDS, builtInField, canonicalFieldFor } from "./reference-schema.js";
 
+// Keep this table and mappingKey stable for saved v1.3.0 target hashes.
 const aliases = new Map([
   ["name", "full name"], ["customer name", "full name"], ["applicant name", "full name"],
   ["given name", "first name"], ["additional name", "middle name"],
@@ -19,26 +21,50 @@ const autocompleteTokens = new Set([
   "name", "given-name", "additional-name", "family-name", "tel", "email", "bday",
   "address-line1", "address-line2", "address-level1", "address-level2", "postal-code", "country", "country-name"
 ]);
-const semanticKeys = new Set([...aliases.values(), "address line 1", "address line 2"]);
+function suggestionKey(text) {
+  return fieldKey(text).replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+    .replace(/^(address line)([12])$/, "$1 $2");
+}
 
 function mappingKey(text) {
-  const key = fieldKey(text).replace(/[^\p{L}\p{N}]+/gu, " ").trim()
-    .replace(/^(address line)([12])$/, "$1 $2");
+  const key = suggestionKey(text);
   return aliases.get(key) ?? key;
 }
 
+const semanticFields = new Map(CANONICAL_FIELDS.flatMap(field =>
+  [field.name, ...field.aliases].map(term => [mappingKey(term), field.key])));
+
+function canonicalIdentity(reference, references, profileId) {
+  const builtIn = canonicalFieldFor(reference, references);
+  if (builtIn) return "built-in:" + builtIn.key;
+  if (reference.origin) return "template-field:" + reference.origin;
+  return reference.key ? "profile-field:" + JSON.stringify([profileId, reference.id]) : null;
+}
+
+// Explicit built-in fields keep their original meaning even if a template
+// gives them another built-in field's display label.
+const legacyIdentity = reference => mappingKey(builtInField(reference.key)?.name ?? reference.legacyName ?? reference.name);
+
 export function suggestMappings(fields, references) {
-  const referenceKeys = references.map(reference => mappingKey(reference.name));
+  const referenceKeys = references.map(reference => {
+    const definition = canonicalFieldFor(reference, references);
+    const terms = [reference.name, ...(reference.aliases ?? definition?.aliases ?? []), definition?.name ?? ""];
+    return {
+      explicit: terms.map(suggestionKey).filter(Boolean),
+      legacy: definition && reference.key ? "" : mappingKey(reference.name)
+    };
+  });
   const counts = new Map();
   const candidates = fields.map(({ mapping }) => {
     if (!mapping.hints) return { matches: [], conflicting: false };
-    const keys = new Set(mapping.hints.map(mappingKey).filter(Boolean));
-    for (const token of mapping.autocomplete) {
-      if (autocompleteTokens.has(token)) keys.add(mappingKey(token));
-    }
-    const matches = references.filter((_, index) => keys.has(referenceKeys[index]));
+    const terms = [...mapping.hints, ...mapping.autocomplete.filter(token => autocompleteTokens.has(token))];
+    const keys = new Set(terms.map(suggestionKey).filter(Boolean));
+    const legacy = new Set(terms.map(mappingKey).filter(Boolean));
+    const matches = references.filter((_, index) =>
+      referenceKeys[index].explicit.some(key => keys.has(key)) || legacy.has(referenceKeys[index].legacy));
     for (const { id } of matches) counts.set(id, (counts.get(id) ?? 0) + 1);
-    return { matches, conflicting: [...keys].filter(key => semanticKeys.has(key)).length > 1 };
+    const semanticKeys = new Set([...legacy].map(key => semanticFields.get(key)).filter(Boolean));
+    return { matches, conflicting: semanticKeys.size > 1 };
   });
   return candidates.map(({ matches, conflicting }) => {
     if (!references.length) return { status: "unmapped", reason: "No reference fields are available." };
@@ -149,26 +175,28 @@ export async function handleFieldMapping(page, message, sendPage, getExclusions)
   const fieldsById = new Map(snapshot.fields.map(field => [field.mapping.id, field]));
   const decisions = new Map();
   const sameMapping = previous?.formId === formId && previous.profileId === profile?.id;
+  const hasSavedDecision = sameMapping && previous.decisions.some(item => item.fromSaved);
+  const checkSaved = !snapshot.skipped && (hasSavedDecision || action === "save" || template);
+  const [webpage, legacy, canonical] = checkSaved ? await Promise.all([
+    indexMappings(snapshot.fields, field => field.mapping.locator),
+    indexMappings(references, legacyIdentity),
+    indexMappings(references, reference => canonicalIdentity(reference, references, profile?.id))
+  ]) : [];
+  function referencesFor(association) {
+    const lookup = association.targetVersion === 1 ? canonical : legacy;
+    return lookup.index.get(association.referenceKey) ?? [];
+  }
   let missingMappings = 0;
   if (sameMapping) {
-    const locatorCounts = new Map();
-    const referenceCounts = new Map();
-    if (previous.decisions.some(item => item.fromSaved)) {
-      for (const field of snapshot.fields) {
-        const locator = field.mapping.locator;
-        if (locator) locatorCounts.set(locator, (locatorCounts.get(locator) ?? 0) + 1);
-      }
-      for (const field of references) {
-        const key = mappingKey(field.name);
-        referenceCounts.set(key, (referenceCounts.get(key) ?? 0) + 1);
-      }
-    }
     for (const decision of previous.decisions) {
       const reference = referenceById.get(decision.referenceId);
       const field = fieldsById.get(decision.fieldId);
-      const ambiguousSaved = decision.fromSaved && (snapshot.skipped
-        || locatorCounts.get(field?.mapping.locator) !== 1
-        || referenceCounts.get(mappingKey(reference?.name ?? "")) !== 1);
+      let ambiguousSaved = false;
+      if (decision.fromSaved) {
+        const targets = checkSaved && referencesFor(decision.savedTarget ?? { referenceKey: legacy.keys.get(reference) });
+        ambiguousSaved = !checkSaved || webpage.index.get(webpage.keys.get(field))?.length !== 1
+          || targets.length !== 1 || targets[0] !== reference;
+      }
       if ((!field || ambiguousSaved) && decision.referenceId !== null) missingMappings++;
       if (field && !ambiguousSaved && (decision.referenceId === null
         || (reference?.name === decision.referenceName && reference.value.trim()))) decisions.set(decision.fieldId, decision);
@@ -200,8 +228,6 @@ export async function handleFieldMapping(page, message, sendPage, getExclusions)
       label: "Saved association " + (index + 1), reason: "The complete form could not be checked for duplicate fields."
     });
   } else if (action === "save" || template) {
-    const webpage = await indexMappings(snapshot.fields, field => field.mapping.locator);
-    const logical = await indexMappings(references, reference => mappingKey(reference.name));
     if (action === "save") {
       const fields = [];
       for (const decision of decisions.values()) {
@@ -209,11 +235,13 @@ export async function handleFieldMapping(page, message, sendPage, getExclusions)
         const field = fieldsById.get(decision.fieldId);
         const reference = referenceById.get(decision.referenceId);
         const fieldKey = webpage.keys.get(field);
-        const referenceKey = logical.keys.get(reference);
-        if (webpage.index.get(fieldKey)?.length !== 1 || logical.index.get(referenceKey)?.length !== 1) {
+        const canonicalKey = canonical.keys.get(reference);
+        const association = canonicalKey ? { referenceKey: canonicalKey, targetVersion: 1 }
+          : { referenceKey: legacy.keys.get(reference) };
+        if (webpage.index.get(fieldKey)?.length !== 1 || referencesFor(association).length !== 1) {
           return { status: "ambiguous-save" };
         }
-        fields.push({ fieldKey, referenceKey });
+        fields.push({ fieldKey, ...association });
       }
       if (!fields.length) return { status: "no-confirmations" };
       if (templateIndex < 0 && saved.length >= SAVED_MAPPING_LIMIT) return { status: "saved-limit" };
@@ -225,7 +253,7 @@ export async function handleFieldMapping(page, message, sendPage, getExclusions)
       if (action === "reuse") decisions.clear();
       for (const [index, association] of template.fields.entries()) {
         const fields = webpage.index.get(association.fieldKey) ?? [];
-        const referenceFields = logical.index.get(association.referenceKey) ?? [];
+        const referenceFields = referencesFor(association);
         const [field] = fields;
         const [reference] = referenceFields;
         let reason = "";
@@ -235,7 +263,9 @@ export async function handleFieldMapping(page, message, sendPage, getExclusions)
         else if (!reference?.value.trim()) reason = "Reference field is missing or empty.";
         if (reason) unresolved.push({ label: fields.length === 1 ? field.label : "Saved association " + (index + 1), reason });
         else if (action === "reuse") decisions.set(field.mapping.id, { fieldId: field.mapping.id,
-          referenceId: reference.id, referenceName: reference.name, fromSaved: true });
+          referenceId: reference.id, referenceName: reference.name, fromSaved: true, savedTarget: {
+            referenceKey: association.referenceKey, ...(association.targetVersion === 1 && { targetVersion: 1 })
+          } });
       }
     }
   }

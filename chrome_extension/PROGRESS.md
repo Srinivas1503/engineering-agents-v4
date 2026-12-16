@@ -509,3 +509,28 @@ ENHANCEMENTS_V2.md supersedes the original Scroll Map requirement and the corres
 - **Passed 711 assertions** in this review, including 701 rerun mocked regression, integration, fixture and static assertions and 10 compatibility assertions with representative earlier storage records. All 10 JavaScript files, the fixture script, and the Manifest V3 manifest parsed successfully. The compatibility checks are simulations of stored records.
 - Sensitive detection is best-effort. Capture is scoped to connected main documents and has size and visibility limits. Native highlights for the context menu and Quick Actions are limited to one text node, and clipboard behavior depends on Chrome and the document. Saved mapping reuse requires unique, stable context and field identifiers.
 - The next gate is the [native Chrome acceptance checklist](README.md#final-manual-acceptance-checklist). Record the browser versions, URL schemes, upgrade and persistence behavior, native selection and submission results, and any defects. Keep release approval and the version bump pending until the mandatory checks pass.
+
+## v1.4.0 planning review
+
+Planning only. Reviewed the requirements and the v1.3.0 source. See the [v1.4.0 implementation plan](PLAN.md#v140-implementation-plan) for phase scope, files, acceptance and test cases.
+
+| Phase | Status | Finding and next check |
+| --- | --- | --- |
+| AI-01 · Canonical schema, templates and rounded boxes | Planned | Profile storage currently retains field IDs, labels and values. Saved mappings use normalized target label hashes. Check additive storage and versioned lookup against earlier records, including label renames and ambiguous legacy identities. |
+| AI-02 · Sanitized structure, Gemini stream and verification suggestions | Planned | Current detection reads live values and includes local locator metadata. Add a distinct metadata-only read and run the optional stream in the panel outside the worker queue. Verify outbound payloads, retries, cancellation and context rejection with mocks. |
+| AI-03 · Local profile population and integration | Planned | Verification mapping assumes a nonempty expected value. Reuse association logic for empty import targets while keeping verification rules intact. Check fresh local review, overwrite confirmation, batch invalidation and v1.3.0 comparison and copy regressions. |
+
+Source and documentation review completed. Application implementation, automated behavior tests and native Chrome acceptance are pending. No live Gemini requests were made. The release and manifest version bump remain pending.
+
+### AI-01 implementation and checks
+
+- Implemented the immutable canonical fields, stable custom keys, local template management, and empty profile creation from copied definitions. Legacy profiles load without a migration. Versioned saved targets use canonical or template field identity where available, and prior target hashes still resolve through the legacy lookup. Ambiguous reuse remains unresolved. The shared selection boundary and Locate Field marker use a 6 px radius.
+- **Automated:** 124 checks passed in a dependency-free V8 harness, including syntax checks for all 11 runtime JavaScript files and mocked Chrome storage, mapping and template editor behavior. Covered default and customized templates, profile and key preservation, persistence and clearing, older and newer saved mappings, duplicate and missing identities, invalidation, literal leading zeros, detailed checkpoint comparison, and pre-submission copy. Verified the manifest retains the v1.3.0 version and existing permissions.
+- **Native Chrome:** Pending. Use the [AI-01 acceptance checks](README.md#ai-01-acceptance-checks) for real pointer behavior, supported Chrome versions, profile persistence across restart, and the template manager in all themes. The mock editor checks exercise control behavior without measuring layout. AI-02 and AI-03 remain planned.
+
+### AI-01 follow-up review
+
+- Fixed legacy mapping reuse for renamed built-in fields. The legacy lookup uses the built-in identity for fields that have one, so a renamed State cannot inherit a saved City mapping. Legacy inference also detects camel-case aliases that make identity ambiguous. New mappings for custom fields added directly to a profile bind to the field's ID, while template custom mappings reuse shared field lineage and older label hashes remain readable.
+- Added default semantic descriptions where they help distinguish related fields. Moved custom field entry into the template manager and wired its unsaved draft to the existing Clear stored data action. Existing profile and template storage remain separate.
+- **Executed:** 194 syntax, storage, editor, mapping and worker regression checks passed with fictional data and mocked Chrome APIs. Included Calculator, reference capture, local Verification, saved mappings, checkpoint comparison, Quick Actions, New Record, pre-submission copy, theme persistence and remembered panel section. A separate 21 mocked content-script checks passed for rounded hover/drag/Locate Field overlays, 150 ms hover easing, reduced motion, rectangular capture bounds, sensitive-field exclusion, cleanup, and unchanged host field styling and values.
+- **Pending native Chrome:** Run the [AI-01 acceptance checks](README.md#ai-01-acceptance-checks) for real panel layout, focus, pointer events, theme rendering, browser restart, and unpacked profile/mapping upgrade behavior. The manifest version and permissions remain unchanged. AI-02 remains planned.
