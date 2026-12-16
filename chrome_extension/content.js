@@ -7,6 +7,7 @@
   const ignoredLabelSelector = "input, textarea, select, button, script, style, " + editableSelector;
   const inputTypes = new Set(["text", "search", "email", "tel", "url", "number", "checkbox", "radio"]);
   const sensitiveWords = /\b(password|passwd|passcode|pwd|otp|totp|cvc|cvv|ccv|csc|cid|one time (code|password)|(?:verification|authentication|security|2fa|mfa) code|credit card|debit card|payment card|(?:card|cc) (number|num|no|holder|name|exp|expiry|expiration|code|pin|verification value)|(?:security|payment|login|bank|atm|account|access|device) pin|cardholder|cardnumber|ccnumber|ccnum|ccno|pan)\d*\b/i;
+  const credentialWords = /\b(?:(?:api|private|secret|access) key|(?:access|auth|authentication|authorization|bearer|csrf|refresh|session) token|session id|client secret|security (?:question|answer))\d*\b/i;
   const noCustomExclusions = new Set();
   let connectedUrl;
   let context;
@@ -76,10 +77,11 @@
 
     const autocomplete = (field.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/);
     if (autocomplete.some(token => token.startsWith("cc-")
-      || ["username", "current-password", "new-password", "one-time-code"].includes(token))) return true;
+      || ["username", "current-password", "new-password", "one-time-code", "webauthn"].includes(token))) return true;
 
+    const sensitive = text => sensitiveWords.test(text) || credentialWords.test(text);
     const legend = fieldsetLegend(field);
-    if (legend && sensitiveWords.test(normalizedFieldLabel(labelText(legend)))) return true;
+    if (legend && sensitive(normalizedFieldLabel(labelText(legend)))) return true;
     const metadata = ["id", "name", "placeholder", "title"].map(attribute => field.getAttribute(attribute) || "");
     metadata.push(...fieldLabels(field));
     const normalized = metadata.map(normalizedFieldLabel);
@@ -87,7 +89,7 @@
       || normalized.some(text => /\b(?:postal code|zip code|postcode|pin zip code)\b/i.test(text));
     const pin = normalized.some(text => /\bpin\d*\b/i.test(text));
     const credentialContext = /\b(?:security|payment|login|bank|atm|account|access|device|card|credential|verification|authentication)\b/i;
-    return normalized.some(text => sensitiveWords.test(text))
+    return normalized.some(sensitive)
       || (pin && (!postal || normalized.some(text => credentialContext.test(text))));
   }
 
@@ -591,8 +593,14 @@
     const exclusions = new Set(message.exclusions);
     const fields = fieldSources(form);
     const excluded = source => source.controls.some(control => isExcludedField(control, exclusions));
-    const detect = message.type === "detect-fields";
+    const structure = message.type === "read-mapping-structure";
+    const detect = message.type === "detect-fields" || structure;
+    const includeStructure = structure || (detect && message.includeStructure === true);
     const copy = message.type === "read-form" && message.copy === true;
+    if (includeStructure) {
+      const positions = new Map(Array.from(form.elements, (control, index) => [control, index]));
+      fields.sort((left, right) => positions.get(left.controls[0]) - positions.get(right.controls[0]));
+    }
     if (message.type === "go-to-form-field") {
       if (stopSelection) return { status: "field-unavailable" };
       let source;
@@ -625,7 +633,7 @@
         snapshot.skipped++;
         continue;
       }
-      let value = readFormValue(source, !copy);
+      let value = structure ? null : readFormValue(source, !copy);
       if (value === null || (typeof value === "string" && value.length > 2000)
         || (Array.isArray(value) && (value.length > 30 || value.some(option => option.value.length > 2000)))) {
         if (!detect) {
@@ -639,6 +647,17 @@
       const label = groupLabel || fieldLabel(field, `Field ${snapshot.fields.length + 1}`, !copy);
       const record = { id: source.id, kind: source.kind, label, value };
       if (detect) record.mapping = mappingMetadata(source);
+      if (includeStructure) {
+        // These explicit label sources have no name/ID fallback. Local mapping
+        // metadata above is kept separate from the structure sent for review.
+        const legend = fieldsetLegend(field);
+        const text = input => typeof input === "string" && input.length <= 100 ? input.trim() : "";
+        record.structure = {
+          label: text(source.kind === "radio" ? (legend && labelText(legend)) : fieldLabels(field).find(item => item.trim())),
+          group: text(legend && labelText(legend)),
+          required: source.controls.some(control => control.required === true)
+        };
+      }
       const length = JSON.stringify(record).length;
       if (size + length > 80000) {
         snapshot.skipped++;
@@ -649,7 +668,9 @@
     }
     const context = detect ? templateContext(form) : null;
     const uniqueContext = context && !forms.some(item => item !== form && templateContext(item) === context);
+    const title = includeStructure ? form.getAttribute("aria-label") : null;
     return { status: "ok", snapshot, ...(detect && { templateContext: uniqueContext ? context : null }),
+      ...(includeStructure && { title: title?.length <= 100 ? title.trim() : "" }),
       ...(copy && { label: form.getAttribute("aria-label")?.trim().slice(0, 100) || `Form ${forms.indexOf(form) + 1}` }) };
   }
 
@@ -1160,6 +1181,7 @@
       case "list-forms":
       case "read-form":
       case "detect-fields":
+      case "read-mapping-structure":
       case "go-to-form-field":
         respond(handleFormMessage(message));
         break;

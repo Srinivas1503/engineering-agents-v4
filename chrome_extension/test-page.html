@@ -131,6 +131,25 @@ Unit  07</pre>
       <button id="change-order-values" type="button">Load comparison changes</button>
       <p id="replacement-status" role="status"></p>
     </section>
+    <section>
+      <h2>AI metadata fixture</h2>
+      <form id="ai-metadata-fixture" aria-label="Contact Form">
+        <fieldset>
+          <legend>Contact Details</legend>
+          <label>Legal Name <input name="fixture_private_form_name" value="Avery Example"></label>
+          <label>Municipality <input name="fixture_private_locality" value="Example Bay" required></label>
+          <label>Mobile Contact <input type="tel" name="fixture_private_phone" value="555-0102"></label>
+          <label>Note for Avery Example <input name="fixture_private_note" placeholder="Private note placeholder" value="Fixture value"></label>
+          <label>Address
+            <select name="fixture_private_choice">
+              <option value="fixture_private_option">Fictional selected option</option>
+            </select>
+          </label>
+          <label>Security PIN <input type="password" name="fixture_private_pin" value="0000"></label>
+          <input type="hidden" name="fixture_private_hidden" value="Hidden fixture value">
+        </fieldset>
+      </form>
+    </section>
   </main>
   <script>
     for (const [buttonId, targetId, message] of [

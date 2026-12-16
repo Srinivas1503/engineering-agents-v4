@@ -1,12 +1,16 @@
 import {
   DEFAULT_PANEL_SECTION, EXCLUSIONS_KEY, MAX_EXCLUSIONS_TEXT, PAGE_PREFIX, PANEL_SECTION_KEY, QUICK_ACTIONS_KEY,
-  RECORD_PREFIX, REFERENCES_KEY, THEME_KEY
+  RECORD_PREFIX, REFERENCES_KEY, REFERENCE_TEMPLATES_KEY, SAVED_MAPPINGS_KEY, THEME_KEY
 } from "./storage.js";
 import { calculatorErrors, setupCalculator } from "./features/calculator.js";
 import { setupReferences } from "./features/references.js";
 import { setupVerification } from "./features/verification.js";
 import { setupFieldMapping } from "./features/field-mapping.js";
 import { setupFormDifferences } from "./features/form-differences.js";
+import {
+  AI_SETTINGS_KEY, GEMINI_PERMISSION, MAX_AI_ATTEMPTS, hasGeminiPermission, prepareMappingMetadata,
+  readAISettings, removeAIKey, saveAISettings, streamMapping, withAISettingsLock
+} from "./ai-service.js";
 
 const themeSelect = document.querySelector("#theme");
 const themeStatus = document.querySelector("#theme-status");
@@ -96,6 +100,7 @@ const calculator = document.querySelector("#calculator");
 const references = document.querySelector("#references");
 const verification = document.querySelector("#verification");
 const differences = document.querySelector("#form-differences");
+const aiResponse = document.querySelector("#ai-response");
 const sectionTitle = document.querySelector("#section-title");
 function showSection(section) {
   const button = navigation.find(item => item.dataset.section === section);
@@ -107,6 +112,7 @@ function showSection(section) {
   references.hidden = section !== "references";
   verification.hidden = section !== "verification";
   differences.hidden = section !== "differences";
+  aiResponse.hidden = section !== "ai";
   formPanel.setOpen(!differences.hidden);
   panelContent.scrollTop = 0;
 }
@@ -127,8 +133,267 @@ async function send(message) {
 
 const referencePanel = setupReferences(send, () => ({ windowId, tabId: activeTabId }));
 const verificationPanel = setupVerification(send, () => ({ windowId, tabId: activeTabId }));
-const fieldMappingPanel = setupFieldMapping(send, () => ({ windowId, tabId: activeTabId }));
+const aiPanel = setupAIResponse();
+const fieldMappingPanel = setupFieldMapping(send, () => ({ windowId, tabId: activeTabId }), aiPanel);
 const formPanel = setupFormDifferences(send, () => ({ windowId, tabId: activeTabId }));
+
+function setupAIResponse() {
+  const get = id => aiResponse.querySelector("#ai-" + id);
+  const settingsForm = get("settings"), enabled = get("enabled"), model = get("model"), key = get("key");
+  const availability = get("availability"), permissionButton = get("permission"), removeKey = get("remove-key");
+  const preview = get("preview"), metadataView = get("metadata"), submit = get("send");
+  const status = get("status"), task = get("task"), cancel = get("cancel"), clear = get("clear"), copy = get("copy");
+  const attempts = get("attempts"), streaming = get("streaming"), final = get("final"), json = get("json"), mappings = get("mappings");
+  let job, ready = false, configRevision = 0, savedOutput;
+
+  function resetOutput(message) {
+    const previous = job;
+    job = undefined;
+    previous?.controller.abort();
+    previous?.target.clear();
+    preview.hidden = true;
+    metadataView.textContent = task.textContent = json.textContent = "";
+    attempts.replaceChildren();
+    mappings.replaceChildren();
+    final.open = false;
+    savedOutput = undefined;
+    submit.disabled = copy.disabled = cancel.disabled = clear.disabled = true;
+    status.textContent = message;
+  }
+
+  function invalidate() {
+    if (job) resetOutput("The mapping context changed. Start a new request from Verification.");
+  }
+
+  async function refreshSettings() {
+    const revision = ++configRevision;
+    try {
+      const [settings, granted] = await Promise.all([readAISettings(), hasGeminiPermission()]);
+      if (revision !== configRevision) return;
+      enabled.checked = settings.enabled;
+      model.value = settings.model;
+      key.placeholder = settings.key ? "Session key saved" : "";
+      removeKey.disabled = !settings.key;
+      permissionButton.disabled = granted;
+      ready = settings.enabled && Boolean(settings.key && settings.model) && granted;
+      submit.disabled = !ready || !job?.prepared || job.running;
+      availability.textContent = ready ? "Gemini is ready." : !settings.enabled ? "Gemini suggestions are off."
+        : !settings.model || !settings.key ? "Save a model ID and a Gemini API key."
+          : "Grant access to Gemini to send reviewed metadata.";
+    } catch {
+      if (revision !== configRevision) return;
+      ready = false;
+      submit.disabled = true;
+      availability.textContent = "Could not read Gemini settings.";
+    }
+  }
+
+  settingsForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!event.isTrusted) return;
+    try {
+      const result = await saveAISettings({ enabled: enabled.checked, model: model.value.trim(), key: key.value.trim() });
+      if (result === "ok") {
+        key.value = "";
+        invalidate();
+        await refreshSettings();
+      } else availability.textContent = result === "model" ? "Enter a Gemini model ID starting with gemini-." : "Enter a valid Gemini API key.";
+    } catch {
+      availability.textContent = "Could not save Gemini settings.";
+    }
+  });
+  removeKey.addEventListener("click", async event => {
+    if (!event.isTrusted) return;
+    key.value = "";
+    ready = false;
+    invalidate();
+    try {
+      await removeAIKey();
+      await refreshSettings();
+    } catch {
+      await refreshSettings();
+      availability.textContent = "Could not remove the Gemini key.";
+    }
+  });
+  permissionButton.addEventListener("click", async event => {
+    if (!event.isTrusted) return;
+    let granted = false;
+    try { granted = await chrome.permissions.request({ origins: [GEMINI_PERMISSION] }); } catch { /* Show denial below. */ }
+    await refreshSettings();
+    if (!granted) availability.textContent = "Gemini access was not granted.";
+  });
+
+  async function prepare(target) {
+    sectionChanged = true;
+    showSection("ai");
+    void send({ type: "save-panel-choice", key: PANEL_SECTION_KEY, value: "ai" });
+    if (job && !job.finished) return;
+    resetOutput("Preparing metadata for review…");
+    task.textContent = "Verification mapping";
+    cancel.disabled = clear.disabled = false;
+    const current = { id: crypto.randomUUID(), target, controller: new AbortController() };
+    job = current;
+    streaming.open = true;
+    const structure = await target.load();
+    if (job !== current) return;
+    const prepared = structure.status === "ok" && prepareMappingMetadata(structure);
+    if (!prepared) {
+      resetOutput({
+        "incomplete-form": "The form structure could not be read completely. Refresh fields in Verification.",
+        ok: "No unresolved fields and usable reference targets have metadata approved for Gemini. Use the local mapping controls."
+      }[structure.status] ?? "Could not prepare this form. Refresh fields in Verification and try again.");
+      return;
+    }
+    current.prepared = prepared;
+    current.scope = structure.scope;
+    current.reviewed = JSON.stringify(prepared.metadata, null, 2);
+    metadataView.textContent = current.reviewed;
+    status.textContent = "Review the metadata before sending.";
+    preview.hidden = false;
+    submit.disabled = !ready;
+    metadataView.focus();
+  }
+
+  submit.addEventListener("click", async event => {
+    if (!event.isTrusted) return;
+    const current = job;
+    if (!ready || !current?.prepared || current.running || current.finished) return;
+    current.running = true;
+    submit.disabled = true;
+    const { target, scope, prepared, controller } = current;
+    const isCurrent = async () => {
+      if (job !== current || controller.signal.aborted) return false;
+      const structure = await target.load();
+      if (job !== current || structure.status !== "ok" || structure.scope !== scope) return false;
+      return JSON.stringify(prepareMappingMetadata(structure)?.metadata, null, 2) === current.reviewed;
+    };
+    let currentAttempt;
+    function onUpdate(update) {
+      if (job !== current) return;
+      if (update.type === "attempt") {
+        preview.hidden = true;
+        const entry = document.createElement("details");
+        entry.open = true;
+        const heading = document.createElement("summary");
+        heading.textContent = `Attempt ${update.attempt} of ${MAX_AI_ATTEMPTS} · Unvalidated`;
+        const content = document.createElement("pre");
+        content.tabIndex = 0;
+        content.setAttribute("aria-label", "Unvalidated streamed answer");
+        const text = document.createTextNode("");
+        content.append(text);
+        entry.append(heading, content);
+        attempts.append(entry);
+        currentAttempt = { entry, heading, text, number: update.attempt };
+        status.textContent = `Gemini attempt ${update.attempt} of ${MAX_AI_ATTEMPTS}.`;
+      } else if (update.type === "text") {
+        currentAttempt.text.appendData(update.text);
+      } else {
+        if (currentAttempt) {
+          currentAttempt.heading.textContent = `Attempt ${update.attempt} of ${MAX_AI_ATTEMPTS} rejected · ${update.message}`;
+          currentAttempt.entry.open = false;
+        }
+        status.textContent = update.message;
+      }
+    }
+    status.textContent = "Checking this form and reference profile…";
+    let outcome;
+    try {
+      const settings = await readAISettings();
+      if (job !== current) return;
+      task.textContent = "Verification mapping" + (settings.model ? " · " + settings.model : "");
+      const binding = target.binding;
+      const lockKey = JSON.stringify([binding.tabId, binding.documentId, binding.recordId, binding.formId, binding.profileId]);
+      outcome = await navigator.locks.request("form-helper-mapping:" + lockKey, { ifAvailable: true }, lock =>
+        lock ? streamMapping({ metadata: JSON.parse(current.reviewed), settings, signal: controller.signal, isCurrent, onUpdate })
+          : { status: "busy", message: "A mapping request for this form is already running." });
+    } catch {
+      outcome = { status: "error", message: "Could not start the mapping request." };
+    }
+    if (job !== current) return;
+    if (["stale", "settings", "secret"].includes(outcome.status)) {
+      resetOutput(outcome.message);
+      return;
+    }
+    current.finished = true;
+    preview.hidden = true;
+    cancel.disabled = true;
+    if (outcome.status !== "ok") {
+      status.textContent = outcome.message;
+      if (currentAttempt?.entry.open) {
+        currentAttempt.heading.textContent = `Attempt ${currentAttempt.number} of ${MAX_AI_ATTEMPTS} · Unvalidated. ${outcome.message}`;
+        currentAttempt.entry.open = false;
+      }
+      return;
+    }
+    const suggestions = new Map(outcome.result.mappings.map(item => [prepared.sourceIds.get(item.source), {
+      referenceId: prepared.targetIds.get(item.target), reason: item.reason
+    }]));
+    if (!target.apply(scope, suggestions)) {
+      invalidate();
+      return;
+    }
+    currentAttempt.heading.textContent = `Attempt ${outcome.attempt} of ${MAX_AI_ATTEMPTS} · Received`;
+    currentAttempt.entry.open = false;
+    streaming.open = false;
+    savedOutput = JSON.stringify(outcome.result, null, 2);
+    json.textContent = savedOutput;
+    const sourceLabels = new Map(prepared.metadata.sources.map(field => [field.id, field.label ?? field.id]));
+    const targetLabels = new Map(prepared.metadata.targets.map(field => [field.id, field.label ?? field.id]));
+    mappings.replaceChildren(...[
+      ...outcome.result.mappings.map(item => `${sourceLabels.get(item.source)} → ${targetLabels.get(item.target)}. ${item.reason}`),
+      ...outcome.result.unresolved.map(id => sourceLabels.get(id) + " · Unresolved")
+    ].map(label => {
+      const row = document.createElement("li");
+      row.textContent = label;
+      return row;
+    }));
+    final.open = true;
+    copy.disabled = false;
+    status.textContent = suggestions.size ? "Validated response. Review the suggestions in Verification."
+      : "Validated response. No mappings were suggested.";
+  });
+  cancel.addEventListener("click", () => resetOutput("AI request cancelled."));
+  clear.addEventListener("click", () => resetOutput("AI response cleared."));
+  copy.addEventListener("click", async () => {
+    if (!savedOutput) return;
+    const current = job;
+    try {
+      await navigator.clipboard.writeText(savedOutput);
+      if (job === current) status.textContent = "Validated response copied.";
+    } catch {
+      if (job === current) status.textContent = "Could not copy the response.";
+    }
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "session" && Object.hasOwn(changes, AI_SETTINGS_KEY)) {
+      key.value = "";
+      invalidate();
+      refreshSettings();
+    }
+    if (area === "local" && (Object.hasOwn(changes, REFERENCE_TEMPLATES_KEY) || Object.hasOwn(changes, SAVED_MAPPINGS_KEY))) {
+      invalidate();
+    }
+  });
+  chrome.permissions.onRemoved.addListener(({ origins }) => {
+    if (!origins?.includes(GEMINI_PERMISSION)) return;
+    if (job) resetOutput("Gemini access was revoked.");
+    refreshSettings();
+  });
+  chrome.permissions.onAdded.addListener(({ origins }) => {
+    if (origins?.includes(GEMINI_PERMISSION)) refreshSettings();
+  });
+  window.addEventListener("pagehide", () => job?.controller.abort(), { once: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && job && !job.finished) resetOutput("AI request cancelled because the panel was hidden.");
+  });
+  resetOutput("Start from Verification to review suggested mappings.");
+  refreshSettings();
+  return { prepare, invalidate, clear() {
+    key.value = "";
+    ready = false;
+    resetOutput("AI request and output cleared.");
+  }, refreshSettings };
+}
 
 async function refreshPage(type = "page-status") {
   const request = ++pageRequest;
@@ -191,6 +456,7 @@ async function refreshPage(type = "page-status") {
 }
 
 connectButton.addEventListener("click", async () => {
+  aiPanel.invalidate();
   connectButton.disabled = true;
   connectionIndicator.dataset.state = "checking";
   connectionIndicator.textContent = "Checking";
@@ -204,6 +470,7 @@ async function updateRecord(type) {
   if (!recordTarget || recordBusy || recordTarget.tabId !== activeTabId) return;
   const target = recordTarget;
   if (type === "new-record" && !window.confirm("Start a new record here? This clears the shared calculator and this tab’s verification, form comparisons, checkpoints and current selection.")) return;
+  if (type === "new-record") aiPanel.invalidate();
   recordBusy = newRecord.disabled = confirmProfile.disabled = true;
   const reply = await send({ type, ...target, confirmed: true });
   try {
@@ -289,9 +556,11 @@ document.querySelector("#exclusions-form").addEventListener("submit", async even
 
 clearButton.addEventListener("click", async () => {
   setSettingsBusy(true);
-  const reply = await send({ type: "clear-data" });
+  aiPanel.clear();
+  const reply = await withAISettingsLock(() => send({ type: "clear-data" })).catch(() => ({ status: "error" }));
   if (reply.status === "ok") {
     applyExclusions([], true);
+    aiPanel.invalidate();
     themeStatus.textContent = "";
     refreshTheme();
     resetSection();
@@ -305,6 +574,7 @@ clearButton.addEventListener("click", async () => {
   } else {
     settingsStatus.textContent = "Could not clear all stored data. Try again.";
   }
+  void aiPanel.refreshSettings();
   setSettingsBusy(false);
 });
 

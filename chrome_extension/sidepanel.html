@@ -70,6 +70,12 @@
       </svg>
       <span>Differences</span>
     </button>
+    <button type="button" data-section="ai" aria-controls="ai-response" aria-label="AI Response" title="AI Response">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M5 4h14v12h-8l-4 4v-4H5zM8 8h8m-8 4h5"/>
+      </svg>
+      <span>AI Response</span>
+    </button>
   </nav>
   <main id="panel-content" aria-label="Feature content and privacy settings" tabindex="0">
     <section id="feature" aria-labelledby="section-title">
@@ -224,6 +230,7 @@
             <p>Results show values at the time they were checked.</p>
             <div class="reference-actions">
               <button id="mapping-verify-all" type="button" disabled>Verify All</button>
+              <button id="mapping-ai" type="button" disabled>AI Suggest Mappings</button>
               <label for="mapping-filter">Show fields</label>
               <select id="mapping-filter">
                 <option value="all">All</option>
@@ -297,6 +304,47 @@
           <ul id="form-results" aria-label="Form comparison results"></ul>
         </fieldset>
         <p id="form-status" role="status"></p>
+      </div>
+      <div id="ai-response" hidden>
+        <details>
+          <summary>Gemini settings</summary>
+          <form id="ai-settings" autocomplete="off">
+            <label class="ai-checkbox"><input id="ai-enabled" type="checkbox"> Enable Gemini suggestions</label>
+            <label for="ai-model">Gemini model ID</label>
+            <input id="ai-model" maxlength="80" placeholder="gemini-…" spellcheck="false" autocomplete="off">
+            <label for="ai-key">Gemini API key (this browser session)</label>
+            <input id="ai-key" type="password" maxlength="150" autocomplete="off" spellcheck="false">
+            <div class="reference-actions">
+              <button type="submit">Save settings</button>
+              <button id="ai-remove-key" type="button">Remove key</button>
+              <button id="ai-permission" type="button">Grant Gemini access</button>
+            </div>
+          </form>
+        </details>
+        <p id="ai-availability" role="status"></p>
+        <fieldset id="ai-preview" hidden>
+          <legend>Review metadata</legend>
+          <p>Gemini will receive the metadata below. Check it for personal information before sending.</p>
+          <pre id="ai-metadata" tabindex="0" aria-label="Metadata to send"></pre>
+          <button id="ai-send" type="button">Send reviewed metadata to Gemini</button>
+        </fieldset>
+        <p id="ai-task"></p>
+        <p id="ai-status" role="status">Start from Verification to review suggested mappings.</p>
+        <div class="reference-actions">
+          <button id="ai-cancel" type="button" disabled>Cancel request</button>
+          <button id="ai-clear" type="button" disabled>Clear response</button>
+          <button id="ai-copy" type="button" disabled>Copy validated response</button>
+        </div>
+        <details id="ai-streaming" open>
+          <summary>Streaming Response</summary>
+          <p>Incoming answer text. This view can contain incomplete or rejected output.</p>
+          <div id="ai-attempts"></div>
+        </details>
+        <details id="ai-final">
+          <summary>Final Response</summary>
+          <pre id="ai-json" tabindex="0" aria-label="Validated JSON response"></pre>
+          <ul id="ai-mappings" aria-label="Suggested associations"></ul>
+        </details>
       </div>
     </section>
     <details class="privacy-settings">

@@ -189,7 +189,7 @@ textarea {
 
 nav {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   padding: 5px 12px 8px;
   border-block-end: 1px solid var(--border);
@@ -312,6 +312,18 @@ fieldset {
 #template-controls .template-checkbox input { inline-size: auto; margin: 0; }
 #template-status { margin: 4px 0 0; }
 #template-status:empty { display: none; }
+
+#ai-response :is(details, fieldset, pre) {
+  margin-block: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+#ai-settings :is(input:not([type="checkbox"]), label) { display: block; }
+#ai-settings input:not([type="checkbox"]) { inline-size: 100%; margin-block: 4px 8px; }
+#ai-settings .ai-checkbox { display: flex; align-items: center; gap: 6px; margin-block: 8px; }
+#ai-response pre { max-block-size: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+#ai-response ul { padding-inline-start: 1.5rem; }
 
 #verification-profile { padding: 7px 9px; border-radius: 7px; margin-block-end: 10px; }
 #verification-options legend { font-weight: 600; }

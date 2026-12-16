@@ -5,6 +5,10 @@
   "minimum_chrome_version": "116",
   "description": "Read-only assistance for webpages and forms.",
   "permissions": ["sidePanel", "storage", "activeTab", "scripting", "contextMenus"],
+  "optional_host_permissions": ["https://generativelanguage.googleapis.com/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src https://generativelanguage.googleapis.com;"
+  },
   "background": {
     "service_worker": "background.js",
     "type": "module"

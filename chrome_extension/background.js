@@ -142,9 +142,12 @@ async function handlePanelMessage(message, sender) {
       const page = await getConnectedPage(message);
       const record = page && await getRecord(message.tabId);
       if (record && message.action !== "forms" && message.recordId !== record.id) return { status: "target-changed" };
+      if ((message.action === "structure" || message.suggestionScope !== undefined)
+        && (record?.id ?? null) !== (message.recordId ?? null)) return { status: "target-changed" };
       if (page && ["verify-all", "verify-field"].includes(message.action)
         && (await recordStatus(message.tabId)).needsProfile) return { status: "confirm-profile" };
-      const reply = await handleFieldMapping(page, message, request => sendToPage(message.tabId, page.documentId, request), getExclusions);
+      const sendPage = request => sendToPage(message.tabId, page.documentId, request);
+      const reply = await handleFieldMapping(page, message, sendPage, getExclusions);
       return record ? { ...reply, recordId: record.id } : reply;
     }
     case "capture-form-copy":
