@@ -1,3 +1,7 @@
+import {
+  CANONICAL_FIELDS, TEMPLATE_ALIAS_LIMIT, TEMPLATE_DESCRIPTION_LIMIT, builtInField, isCustomKey
+} from "./features/reference-schema.js";
+
 export const EXCLUSIONS_KEY = "fieldExclusions";
 export const QUICK_ACTIONS_KEY = "quickActionsEnabled";
 export const THEME_KEY = "panelTheme";
@@ -15,11 +19,13 @@ export const CALCULATOR_LIMIT = 100;
 export const REFERENCES_KEY = "referenceState";
 export const SAVED_PROFILES_KEY = "savedReferenceProfiles";
 export const SAVED_MAPPINGS_KEY = "savedFieldMappings";
+export const REFERENCE_TEMPLATES_KEY = "referenceTemplates";
 export const SAVED_MAPPING_LIMIT = 30;
 export const REFERENCE_NAME_LIMIT = 100;
 export const REFERENCE_TEXT_LIMIT = 1500;
 export const PROFILE_LIMIT = 30;
 export const REFERENCE_FIELD_LIMIT = 40;
+export const REFERENCE_TEMPLATE_LIMIT = 15;
 export const VERIFICATION_LIMIT = 50;
 const MAX_EXCLUSIONS = 100;
 const MAX_IDENTIFIER = 100;
@@ -128,6 +134,26 @@ function isId(value) {
   return typeof value === "string" && value.length > 0 && value.length <= 80;
 }
 
+const isTemplateId = value => typeof value === "string"
+  && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
+const isDigest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const named = value => typeof value === "string" && referenceName(value) === value;
+const unique = items => new Set(items).size === items.length;
+
+function validFieldDefinition({ key, aliases, description, origin }) {
+  const custom = isCustomKey(key);
+  return (custom || Boolean(builtInField(key)))
+    && (origin === undefined || (custom && isTemplateId(origin)))
+    && Array.isArray(aliases) && aliases.length <= TEMPLATE_ALIAS_LIMIT && aliases.every(named)
+    && unique(aliases.map(alias => alias.toLowerCase()))
+    && typeof description === "string" && description.length <= TEMPLATE_DESCRIPTION_LIMIT
+    && description === description.trim() && !/[\x00-\x1F\x7F]/.test(description);
+}
+
+function fieldDefinition({ key, aliases, description, origin }) {
+  return { key, aliases: [...aliases], description, ...(origin && { origin }) };
+}
+
 function validNamedItems(items, limit) {
   return Array.isArray(items) && items.length <= limit
     && items.every(item => isId(item?.id) && typeof item.name === "string" && referenceName(item.name) === item.name)
@@ -138,12 +164,51 @@ function validNamedItems(items, limit) {
 function validateProfiles(profiles) {
   if (!validNamedItems(profiles, PROFILE_LIMIT) || !profiles.every(profile =>
     validNamedItems(profile.fields, REFERENCE_FIELD_LIMIT) && profile.fields.every(field =>
-      typeof field.value === "string" && referenceText(field.value) === field.value))) {
+      typeof field.value === "string" && referenceText(field.value) === field.value)
+      && profile.fields.every(field => (field.key === undefined || validFieldDefinition(field))
+        && (field.legacyName === undefined || named(field.legacyName)))
+      && unique(profile.fields.flatMap(field => field.key === undefined ? [] : [field.key])))) {
     throw new Error("Invalid reference profiles");
   }
   return profiles.map(({ id, name, fields }) => ({
-    id, name, fields: fields.map(({ id, name, value }) => ({ id, name, value }))
+    id, name, fields: fields.map(field => ({
+      id: field.id, name: field.name, value: field.value,
+      ...(field.key && fieldDefinition(field)), ...(field.legacyName && { legacyName: field.legacyName })
+    }))
   }));
+}
+
+export function normalizeReferenceTemplate(template) {
+  if (!template || !(template.id === "personal" || isTemplateId(template.id)) || !isTemplateId(template.revision)
+    || !named(template.name) || (template.id === "personal" && template.name !== "Personal Profile")
+    || !Array.isArray(template.fields) || template.fields.length > REFERENCE_FIELD_LIMIT
+    || !template.fields.every(field => field && named(field.name) && validFieldDefinition(field)
+      && typeof field.enabled === "boolean" && (!isCustomKey(field.key) || isTemplateId(field.origin)))
+    || !unique(template.fields.map(field => field.key))
+    || !unique(template.fields.filter(field => field.enabled).map(field => field.name.toLowerCase()))
+    || !unique(template.fields.flatMap(field => field.origin ? [field.origin] : []))
+    || !CANONICAL_FIELDS.every(({ key }) => template.fields.some(field => field.key === key))) return null;
+  return {
+    id: template.id, name: template.name, revision: template.revision,
+    fields: template.fields.map(field => ({
+      ...fieldDefinition(field), name: field.name, enabled: field.enabled
+    }))
+  };
+}
+
+export async function getReferenceTemplates() {
+  await prepareLocalStorage();
+  const { [REFERENCE_TEMPLATES_KEY]: stored = [] } = await chrome.storage.local.get(REFERENCE_TEMPLATES_KEY);
+  if (!Array.isArray(stored) || stored.length > REFERENCE_TEMPLATE_LIMIT + 1) throw new Error("Invalid reference templates");
+  const templates = stored.map(normalizeReferenceTemplate);
+  if (templates.some(item => !item) || !unique(templates.map(item => item.id))
+    || !unique(templates.map(item => item.name.toLowerCase()))) throw new Error("Invalid reference templates");
+  return templates;
+}
+
+export async function saveReferenceTemplates(templates) {
+  await prepareLocalStorage();
+  await chrome.storage.local.set({ [REFERENCE_TEMPLATES_KEY]: templates });
 }
 
 export async function getReferenceState() {
@@ -180,11 +245,14 @@ export async function saveReferenceState({ profiles, activeId }, capture, invali
       } else if (mapping && mapping.profileId === invalidation.profileId) {
         const field = profiles.find(profile => profile.id === mapping.profileId)?.fields
           .find(item => item.id === invalidation.fieldId);
-        const decisions = mapping.decisions.filter(item => item.referenceId !== invalidation.fieldId
-          || (field?.name === item.referenceName && field.value.trim()));
+        const decisions = mapping.decisions.flatMap(item => {
+          if (item.referenceId !== invalidation.fieldId) return [item];
+          return field?.value.trim() ? [{ ...item, referenceName: field.name }] : [];
+        });
         const priorResults = mapping.results ?? [];
         const results = priorResults.filter(item => item.referenceId !== invalidation.fieldId);
-        if (decisions.length !== mapping.decisions.length || results.length !== priorResults.length) {
+        if (decisions.length !== mapping.decisions.length || results.length !== priorResults.length
+          || decisions.some((item, index) => item.referenceName !== mapping.decisions[index].referenceName)) {
           page.fieldMapping = { ...mapping, decisions, results };
           updates[key] = page;
         }
@@ -225,14 +293,15 @@ export async function getSavedMappings() {
   await prepareLocalStorage();
   const stored = (await chrome.storage.local.get(SAVED_MAPPINGS_KEY))[SAVED_MAPPINGS_KEY];
   if (stored === undefined) return [];
-  const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
   if (!Array.isArray(stored) || stored.length > SAVED_MAPPING_LIMIT
-    || !stored.every(item => digest(item?.key) && Array.isArray(item.fields)
+    || !stored.every(item => isDigest(item?.key) && Array.isArray(item.fields)
       && item.fields.length > 0 && item.fields.length <= 100
-      && item.fields.every(field => digest(field?.fieldKey) && digest(field.referenceKey))
+      && item.fields.every(field => isDigest(field?.fieldKey) && isDigest(field.referenceKey)
+        && (field.targetVersion === undefined || field.targetVersion === 1))
       && new Set(item.fields.map(field => field.fieldKey)).size === item.fields.length)
     || new Set(stored.map(item => item.key)).size !== stored.length) throw new Error("Invalid saved mappings");
-  return stored.map(({ key, fields }) => ({ key, fields: fields.map(({ fieldKey, referenceKey }) => ({ fieldKey, referenceKey })) }));
+  return stored.map(({ key, fields }) => ({ key, fields: fields.map(({ fieldKey, referenceKey, targetVersion }) =>
+    ({ fieldKey, referenceKey, ...(targetVersion === 1 && { targetVersion }) })) }));
 }
 
 export async function saveMappings(mappings) {
@@ -302,12 +371,18 @@ function normalizePage(page) {
     && Array.isArray(fieldMapping.decisions) && fieldMapping.decisions.length <= 100
     && fieldMapping.decisions.every(item => isFormId(item?.fieldId) && (item.referenceId === null
       || (isId(item.referenceId) && referenceName(item.referenceName) === item.referenceName
-        && typeof item.referenceName === "string")))
+        && typeof item.referenceName === "string"
+        && (item.savedTarget === undefined || (item.fromSaved === true && isDigest(item.savedTarget?.referenceKey)
+          && (item.savedTarget.targetVersion === undefined || item.savedTarget.targetVersion === 1))))))
     && new Set(fieldMapping.decisions.map(item => item.fieldId)).size === fieldMapping.decisions.length) {
     normalized.fieldMapping = {
       formId: fieldMapping.formId, profileId: fieldMapping.profileId,
-      decisions: fieldMapping.decisions.map(({ fieldId, referenceId, referenceName, fromSaved }) =>
-        ({ fieldId, referenceId, referenceName, ...(referenceId && fromSaved === true && { fromSaved }) }))
+      decisions: fieldMapping.decisions.map(({ fieldId, referenceId, referenceName, fromSaved, savedTarget }) =>
+        ({ fieldId, referenceId, referenceName, ...(referenceId && fromSaved === true && {
+          fromSaved, ...(savedTarget && { savedTarget: {
+            referenceKey: savedTarget.referenceKey, ...(savedTarget.targetVersion === 1 && { targetVersion: 1 })
+          } })
+        }) }))
     };
     if (Array.isArray(fieldMapping.results) && fieldMapping.results.length <= 100) {
       const decisions = new Map(fieldMapping.decisions.map(item => [item.fieldId, item.referenceId]));

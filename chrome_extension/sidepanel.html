@@ -126,6 +126,41 @@
             <button id="reference-rename" type="submit" disabled>Rename active</button>
           </div>
         </form>
+        <details id="reference-templates">
+          <summary>Manage Templates</summary>
+          <fieldset id="template-controls" aria-label="Manage reference templates" disabled>
+            <label for="template-edit">Template</label>
+            <select id="template-edit"></select>
+            <label for="template-name">Template name</label>
+            <input id="template-name" maxlength="100" autocomplete="off">
+            <label for="template-field">Field</label>
+            <select id="template-field"></select>
+            <div class="reference-actions">
+              <button id="template-up" type="button">Move up</button>
+              <button id="template-down" type="button">Move down</button>
+              <button id="template-remove" type="button">Remove field</button>
+            </div>
+            <label class="template-checkbox"><input id="template-enabled" type="checkbox"> Include in new profiles</label>
+            <label for="template-label">Display label</label>
+            <input id="template-label" maxlength="100" autocomplete="off">
+            <label for="template-aliases">Aliases (one per line)</label>
+            <textarea id="template-aliases" rows="2" maxlength="1212" autocomplete="off"></textarea>
+            <label for="template-description">Semantic description (optional)</label>
+            <input id="template-description" maxlength="250" autocomplete="off">
+            <form id="template-add-form">
+              <label for="template-custom-name">New custom field name</label>
+              <input id="template-custom-name" maxlength="100" autocomplete="off" required>
+              <button id="template-add" type="submit">Add custom field</button>
+            </form>
+            <div class="reference-actions">
+              <button id="template-save" type="button">Save template</button>
+              <button id="template-discard" type="button">Discard edits</button>
+              <button id="template-reset" type="button">Reset Personal Profile</button>
+              <button id="template-delete" type="button">Delete template</button>
+            </div>
+          </fieldset>
+          <p id="template-status" role="status"></p>
+        </details>
         <div class="reference-actions">
           <button id="reference-persist" type="button" disabled>Save on this device</button>
           <button id="reference-delete" type="button" disabled>Delete active profile</button>

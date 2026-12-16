@@ -662,7 +662,7 @@
     marker.inert = true;
     for (const [key, value] of Object.entries({
       all: "initial", position: "fixed", "pointer-events": "none", "z-index": "2147483647",
-      "box-sizing": "border-box", border: "2px solid #4f46e5", "box-shadow": "0 0 0 1px white"
+      "box-sizing": "border-box", border: "2px solid #4f46e5", "border-radius": "6px", "box-shadow": "0 0 0 1px white"
     })) marker.style.setProperty(key, value, "important");
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
@@ -900,7 +900,7 @@
     })) host.style.setProperty(key, value, "important");
     const boundary = document.createElement("div");
     boundary.style.cssText = "display:none;position:absolute;box-sizing:border-box;pointer-events:none;"
-      + "border:2px solid #4f46e5;background:#6366f133;box-shadow:0 0 0 1px white";
+      + "border:2px solid #4f46e5;border-radius:6px;background:#6366f133;box-shadow:0 0 0 1px white";
     host.attachShadow({ mode: "closed" }).append(boundary);
     document.documentElement.append(host);
 

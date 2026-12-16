@@ -1,17 +1,14 @@
 import {
   PAGE_PREFIX, PROFILE_LIMIT, REFERENCE_FIELD_LIMIT, REFERENCES_KEY, SAVED_PROFILES_KEY,
-  getReferenceState, referenceName, referenceText, saveReferenceProfiles, saveReferenceState
+  getReferenceState, getReferenceTemplates, referenceName, referenceText, saveReferenceProfiles, saveReferenceState
 } from "../storage.js";
+import { canonicalFieldFor, makeCustomKey, templateDefaults } from "./reference-schema.js";
+import { setupReferenceTemplates } from "./reference-templates.js";
 
 function nameInUse(items, name, id) {
   const normalized = name.toLowerCase();
   return items.some(item => item.id !== id && item.name.toLowerCase() === normalized);
 }
-
-const personalFields = [
-  "Full Name", "First Name", "Middle Name", "Last Name", "Phone Number", "Email Address",
-  "Date of Birth", "Address Line 1", "Address Line 2", "City", "State", "PIN / ZIP Code", "Country"
-];
 
 export async function getReferenceCaptureTarget(profileId, fieldId) {
   if (typeof profileId !== "string" || typeof fieldId !== "string") return null;
@@ -49,11 +46,16 @@ export async function updateReferences(message, capture, canSave) {
         profile.name = name;
       } else {
         const template = message.template ?? "blank";
-        if (template !== "blank" && template !== "personal") return "invalid-template";
+        if (typeof template !== "string" || template.length > 36) return "invalid-template";
         if (state.profiles.length >= PROFILE_LIMIT) return "profile-limit";
+        const definitions = template === "blank" ? []
+          : (await getReferenceTemplates()).find(item => item.id === template)?.fields
+            ?? (template === "personal" ? templateDefaults(true) : null);
+        if (!definitions) return "invalid-template";
         state.activeId = crypto.randomUUID();
-        const fields = template === "personal"
-          ? personalFields.map(name => ({ id: crypto.randomUUID(), name, value: "" })) : [];
+        const fields = definitions.filter(field => field.enabled).map(({ enabled, ...definition }) => ({
+          ...structuredClone(definition), id: crypto.randomUUID(), value: ""
+        }));
         state.profiles.push({ id: state.activeId, name, fields });
       }
       break;
@@ -88,11 +90,22 @@ export async function updateReferences(message, capture, canSave) {
       if (nameInUse(profile.fields, name, fieldId)) return "duplicate-name";
       if (fieldId === null) {
         if (profile.fields.length >= REFERENCE_FIELD_LIMIT) return "field-limit";
-        profile.fields.push({ id: crypto.randomUUID(), name, value });
+        profile.fields.push({
+          id: crypto.randomUUID(), name, value, key: makeCustomKey(name, profile.fields), aliases: [], description: ""
+        });
       } else {
         const field = profile.fields.find(item => item.id === fieldId);
         if (!field) return "missing-field";
         if (field.name !== name || field.value !== value) invalidation = { profileId, fieldId };
+        if (field.name !== name) {
+          if (!field.key) {
+            const definition = canonicalFieldFor(field, profile.fields);
+            field.key = definition?.key ?? makeCustomKey(field.name, profile.fields);
+            field.aliases = [...(definition?.aliases ?? [])];
+            field.description = definition?.description ?? "";
+          }
+          field.legacyName ??= field.name;
+        }
         Object.assign(field, { name, value });
       }
       break;
@@ -112,7 +125,7 @@ export async function updateReferences(message, capture, canSave) {
 }
 
 const messages = {
-  "invalid-template": "Choose Personal Profile or Blank Profile.",
+  "invalid-template": "That template is no longer available. Choose another template.",
   "invalid-name": "Enter a name of 1 to 100 characters.",
   "invalid-value": "Enter a value of up to 1,500 characters.",
   "duplicate-name": "That name is already in use.",
@@ -162,6 +175,7 @@ export function setupReferences(send, context) {
   const apply = document.querySelector("#reference-apply");
   const cancelDirect = document.querySelector("#reference-cancel-capture");
   const status = document.querySelector("#reference-status");
+  const resetTemplates = setupReferenceTemplates(send, template);
   let active = null;
   let draft = null;
   let chosenDraft = null;
@@ -302,6 +316,7 @@ export function setupReferences(send, context) {
     profileName.value = "";
     resetField();
     clearCapture();
+    resetTemplates();
   }
 
   async function refresh() {

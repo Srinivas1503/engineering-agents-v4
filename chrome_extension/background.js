@@ -1,11 +1,12 @@
 import {
   CALCULATOR_LIMIT, DETAIL_PREFIX, PAGE_PREFIX, PANEL_SECTION_KEY, RECORD_PREFIX, REFERENCE_TEXT_LIMIT, clearData, getCalculatorEntries, getExclusions, getPage, getPanelChoices,
-  getConnectedDocuments, getQuickActions, getTheme, isComparisonId, isFormId, parseExclusions, prepareLocalStorage,
+  getConnectedDocuments, getQuickActions, getReferenceTemplates, getTheme, isComparisonId, isFormId, parseExclusions, prepareLocalStorage,
   getRecord, getReferenceState, referenceText, removeFormSession, removePage, resetPageResults, startRecord,
   saveExclusions, savePanelChoice, saveQuickActions, saveTheme, setCalculatorEntries, setFormSession, setPage, withoutReferenceDraft
 } from "./storage.js";
 import { MAX_NUMBER_TEXT, capturedNumbers, parseNumber } from "./features/calculator.js";
 import { getReferenceCaptureTarget, getReferenceView, updateReferences } from "./features/references.js";
+import { updateReferenceTemplates } from "./features/reference-templates.js";
 import { addVerification, getVerificationView, updateVerification } from "./features/verification.js";
 import { handleFieldMapping } from "./features/field-mapping.js";
 import { comparisonView, formCopy, getDetailedComparison, readFormDifferences, updateFormDifferences } from "./features/form-differences.js";
@@ -116,6 +117,10 @@ async function handlePanelMessage(message, sender) {
       const page = await getConnectedPage(message, true);
       return { status: "ok", ...view, draft: page?.referenceDraft ?? null };
     }
+    case "reference-templates-read":
+      return { status: "ok", templates: await getReferenceTemplates() };
+    case "reference-templates-update":
+      return updateReferenceTemplates(message);
     case "references-update": {
       const status = await handleReferenceUpdate(message);
       const request = selection;

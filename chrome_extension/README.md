@@ -103,7 +103,11 @@ Click **Currency labels** and check that CAD 25 and USD 40 remain distinct. Clic
 
 ### Reference profile checks
 
-To create a profile, type a name, choose **Personal Profile** or **Blank Profile**, then click **Create profile**. Personal Profile starts with 13 empty fields, including the independent name fields and the PIN / ZIP Code field. You can edit or remove any field and add custom fields. Existing profiles keep their own fields.
+To create a profile, type a name, choose **Personal Profile**, **Blank Profile** or a saved template, then click **Create profile**. Personal Profile defaults to 13 fields. Alternate Phone and District are available in **Manage Templates**. New profiles copy the included field definitions and start with empty values. You can still edit or remove fields and add custom fields in each profile.
+
+Open **Manage Templates** in References to edit Personal Profile or choose **New template**. Select a field to include it, edit its display label, add aliases (one per line), or write a short semantic description. Use **Move up** and **Move down** to set field order. Enter a name and click **Add custom field** to add a field. Click **Save template** to make the definition available for new profiles. **Reset Personal Profile** restores the original defaults. Changes to a template, including deletion, leave existing profiles intact.
+
+Templates store definitions locally without profile values. The manager supports up to 15 named templates, 40 fields per template, 12 aliases per field, and 250 characters per description. Renaming a profile field preserves its identity. New mappings for a template custom field can be reused by profiles made from that template field. New mappings for a custom field added directly to a profile stay with that field. Older saved mappings still use their stored hashes and require manual review when the form or target identity is ambiguous.
 
 For direct capture, connect to the fixture and click **Capture** beside the intended reference field. The button shows **Capturing…** while selection and review are active. Click a single value or drag around several. Choose a candidate when prompted. The preview identifies the profile and field and displays the full chosen value. Use **Replace value** to confirm an overwrite or **Cancel capture** to keep the existing value. Changes stay in the working profile until you click **Save on this device**.
 
@@ -118,6 +122,13 @@ Click the complete preformatted address under **Customer details** and check its
 5. Reopen the calculator and check that capturing and calculating still work. Both menus use the same page connection and exclusions. If the local fixture cannot connect, check the file URL settings in step 1 of **Run the local test**.
 
 Profiles and field names must be unique within their lists, ignoring case. References supports up to 30 profiles and 40 fields per profile. Names can contain up to 100 characters and values up to 1,500. A highlighted value stays pending until you put it in a field. **Save on this device** saves the active profile as it stands. Later edits stay temporary until you save again.
+
+### AI-01 acceptance checks
+
+1. Open **Manage Templates** at a narrow side panel width. In Light, Dark and System, enable District and Alternate Phone in Personal Profile. Rename a field, edit aliases and a description, and reorder two fields. Save the template and create a profile. Check that its enabled fields follow the saved order and have empty values.
+2. Create and use a named template with a custom field. Rename the field in the template, add another name that normalizes to the same key (such as **Case-Code** and **Case Code**), and verify that both fields stay separate. Delete the template and reset Personal Profile. Earlier profiles should retain their fields and values. Restart Chrome and check template persistence and the existing temporary and explicitly saved profile lifetimes. Confirm **Clear stored data** removes saved templates.
+3. With fictional v1.3.0 saved profile and mapping data, verify reuse, then rename a mapped reference field and reuse it again. Rename a built-in field to the display label of another built-in field and check that legacy reuse follows the original built-in meaning. Save a new mapping and reuse it with a compatible profile. Check that an ambiguous match still needs review and `0042` still differs from `42`.
+4. Use Calculator or References to test hover and drag, and use **Locate Field** from a mapping or comparison. Check the rounded corners, immediate drag feedback, smooth hover, reduced motion and Escape cleanup. Repeat the existing checkpoint and pre-submission copy checks.
 
 ### Verification checks
 
@@ -272,7 +283,7 @@ The engine captures bounded results from the visible main document. Text is retu
 | `contextMenus` | Offer Add to Calculator, Save as Reference Value and Verify Against Reference. |
 | `storage` | Keep calculator entries, connections, working references, checklists, mappings, and form snapshots for the session. Store explicitly saved profiles, form mapping identifiers, and preferences locally. |
 
-The extension works locally. It uses `chrome.storage.session` for working profiles, pending captures, calculator numbers and the selected operation, the selected feature, verification checklists, form snapshots, checkpoints, and connection metadata. It keeps explicitly saved profiles, custom exclusions and the selected theme in `chrome.storage.local`, restricted to trusted extension contexts. Exclusions apply across pages and match exact, case-sensitive field names or IDs. **Clear stored data** removes the stored records and clears the live page connection. Form values, file contents and form submission are left alone.
+The extension works locally. It uses `chrome.storage.session` for working profiles, pending captures, calculator numbers and the selected operation, the selected feature, verification checklists, form snapshots, checkpoints, and connection metadata. It keeps explicitly saved profiles and mappings, template definitions, custom exclusions and the selected theme in `chrome.storage.local`, restricted to trusted extension contexts. Exclusions apply across pages and match exact, case-sensitive field names or IDs. **Clear stored data** removes the stored records and clears the live page connection. Form values, file contents and form submission are left alone.
 
 ## Known limitations
 
@@ -291,6 +302,7 @@ The extension works locally. It uses `chrome.storage.session` for working profil
 | `sidepanel.html`, `sidepanel.css`, `sidepanel.js` | Panel navigation, connection status and privacy controls. |
 | `features/calculator.js` | Number parsing, arithmetic, calculator controls and result copying. |
 | `features/references.js` | Profile and field management, capture assignment and explicit saves. |
+| `features/reference-schema.js`, `features/reference-templates.js` | Canonical field definitions, stable custom keys and the template manager. |
 | `features/verification.js` | Field identification, value comparison and checklist controls. |
 | `features/field-mapping.js` | Form mapping suggestions, confirmed associations, saved reuse and bulk verification. |
 | `features/form-differences.js` | Snapshot and checkpoint management, comparison, and form differences controls. |

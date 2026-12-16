@@ -299,6 +299,20 @@ fieldset {
   font-weight: 650;
 }
 
+#reference-templates {
+  margin-block: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+#template-controls { margin-block-start: 8px; }
+#template-controls :is(select, textarea) { display: block; inline-size: 100%; margin-block: 4px 8px; }
+#template-controls .template-checkbox { display: flex; align-items: center; gap: 6px; }
+#template-controls .template-checkbox input { inline-size: auto; margin: 0; }
+#template-status { margin: 4px 0 0; }
+#template-status:empty { display: none; }
+
 #verification-profile { padding: 7px 9px; border-radius: 7px; margin-block-end: 10px; }
 #verification-options legend { font-weight: 600; }
 #verification-options label { display: block; font-weight: normal; }
