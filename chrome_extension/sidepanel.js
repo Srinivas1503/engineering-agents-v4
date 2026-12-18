@@ -435,9 +435,9 @@ function setupAIResponse() {
       }
     }
     status.textContent = "Checking this form and reference profile…";
-    let outcome;
+    let outcome, settings;
     try {
-      const settings = await readAISettings();
+      settings = await readAISettings();
       if (job !== current) return;
       const modelLabel = settings.model && (!settings.key || !settings.model.includes(settings.key)) ? settings.model : "";
       task.textContent = current.taskLabel + (modelLabel ? " · " + modelLabel : "");
@@ -458,6 +458,20 @@ function setupAIResponse() {
       const stillCurrent = await isCurrent().catch(() => false);
       if (job !== current) return;
       if (!stillCurrent) outcome = { status: "stale", message: "The form or reference context changed. Prepare a new request." };
+      else {
+        // Storage and permission notifications can arrive after the final form
+        // read. Check the committed configuration before publishing suggestions.
+        try {
+          const [latest, granted] = await Promise.all([readAISettings(), hasGeminiPermission()]);
+          if (!granted) outcome = { status: "permission", message: "Gemini host access is required. Prepare the request again." };
+          else if (!latest.enabled || latest.model !== settings.model || latest.key !== settings.key) {
+            outcome = { status: "settings", message: "Gemini settings changed. Review the metadata before sending again." };
+          }
+        } catch {
+          outcome = { status: "settings", message: "Could not recheck Gemini settings. Prepare the request again." };
+        }
+        if (job !== current) return;
+      }
     }
     if (["stale", "settings", "secret", "safety", "permission", "cancelled"].includes(outcome.status)) {
       resetOutput(outcome.message);

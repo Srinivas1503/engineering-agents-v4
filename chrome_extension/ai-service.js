@@ -577,8 +577,9 @@ export async function streamMapping({ reviewText, settings, signal, isCurrent, o
       clearTimeout(timer);
       onUpdate({ type: "validating", attempt });
       const result = validateMappingResponse(answer, reviewed, { allowSharedTargets });
-      // JSON escapes can hide a credential from a literal stream check.
-      if (result.mappings.some(item => item.reason.includes(key))) fail("secret");
+      // Check decoded reasons and the exact JSON representation the panel will
+      // display/copy. Normalizing an escape can itself create a key overlap.
+      if (result.mappings.some(item => item.reason.includes(key)) || JSON.stringify(result, null, 2).includes(key)) fail("secret");
       emitAnswer("", true);
       if (!await permission()) fail("permission");
       if (!await isCurrent()) fail("stale");
