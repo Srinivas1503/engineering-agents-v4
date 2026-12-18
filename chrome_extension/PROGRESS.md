@@ -1,5 +1,58 @@
 # Form Helper progress
 
+## Version 1.4.1 release
+
+Released in the project on 2026-12-18 after the release approver confirmed that the required manual acceptance tests for the Gemini API key validation fix passed. The manifest now declares v1.4.1. The following development entries preserve the original implementation, review and acceptance status of each checkpoint.
+
+### Bug fixes included
+
+- The old `^[A-Za-z0-9_-]{20,150}$` API key pattern rejected dots and other punctuation during save, session reads and request dispatch. The password input also capped keys at 150 characters. The shared opaque-key normalizer trims surrounding whitespace, rejects empty replacements, embedded whitespace and unsafe control or format characters, and preserves every other character. The masked input has no key length cap and uses the same validation for pasted credentials.
+- The browser constructs the existing `x-goog-api-key` header before dispatch. Unsupported header values produce a fixed configuration error without a request. Explicit provider authentication failures stop retries, including streamed errors with a conflicting numeric code or concurrent timeout. Trusted session-only storage, fixed Gemini endpoint, reviewed metadata, credential-echo protection, custom response validation and bounded retry behavior remain in effect. Credential validation introduces no network request.
+- The References import panel checks the existing approved-metadata rules before enabling AI suggestions, accepts required-field asterisks on approved labels, and explains unavailable AI suggestions and the target selection needed to enable local value preview. Generic fields without usable approved metadata can remain unresolved. [Reference import follow-up](#reference-import-ai-eligibility-follow-up)
+
+### Release test evidence
+
+| Test category | Result |
+| --- | --- |
+| Initial key fix | 305 mocked and static assertions (68 mocked requests) plus 2,359 follow-up panel, syntax and credential-echo assertions passed. |
+| Key fix review | 1,554 mocked and static assertions (81 mocked requests) plus 1,600 randomized credential-echo cases passed. |
+| Reference import follow-ups | 33 targeted mocked assertions and a rerun of the 1,554-assertion suite passed. A further 10 mocked panel assertions passed for the preview guidance. |
+| Final release regression | 1,554 mocked and static assertions passed again against the latest application files, with 81 mocked Gemini requests. The suite exercised key normalization and privacy, streaming, terminal authentication errors, invalid-output retries, panel behavior, lifecycle, mapping and local features. |
+| Required manual acceptance | Passed, confirmed by the release approver on 2026-12-18 for the key validation fix. Individual test results, Chrome version and fixture URL scheme were not supplied. Native Chrome tests were not rerun by the agent during release preparation. |
+| Live Gemini | No live Gemini requests were made by the agent. No separate live Gemini test results were supplied. |
+| Release preparation | 58 consistency assertions passed. The manifest changed only in version, all 20 runtime and fixture assets matched their pre-release SHA-256 hashes, the file inventory was preserved, and release links, historical records, acceptance confirmation and test counts were checked. |
+
+The credential audit covered 31 release-project files including source, configuration, documentation and the fictional fixture. Known credential-signature, literal assignment, email, long numeric and high-entropy candidate scans, plus review of the findings and fixture data, identified no real credentials or sensitive user data. The local `chrome-profile/` directory is excluded by `.gitignore` and its private browser data was outside the release audit.
+
+**Known limitations.** Chrome HTTP header encoding still applies when sending reviewed requests. Metadata filtering is conservative and generic or unapproved labels may need local mapping. AI suggestions require review, actual values remain local, and session-held credentials remain accessible to privileged browser tools. See [the v1.4.1 acceptance checks](README.md#v141-release-acceptance) and [permissions and privacy](README.md#permissions-and-privacy).
+
+## v1.4.1 Gemini API key validation fix
+
+Implemented on 2026-12-18. The old `^[A-Za-z0-9_-]{20,150}$` key pattern rejected dotted credentials during settings save, session reads and request dispatch. The password input also imposed a 150-character limit.
+
+- `ai-service.js` now trims and validates opaque keys consistently without a prefix, character allowlist or fixed length. Empty replacement keys, embedded whitespace and unsafe control/format characters are rejected. Omitted replacements retain an existing key when saving other settings. Trusted session storage, the fixed Gemini endpoint, `x-goog-api-key` header and existing authentication error handling are retained. The credential-echo filter also handles ordinary JSON escapes for newly accepted punctuation.
+- `sidepanel.html` and `sidepanel.js` remove the key length limit, pass raw key input to the service and reject embedded line breaks on paste before the password input can silently remove them. The settings error describes the actual local restrictions.
+- **Executed:** 305 dependency-free V8 checks with mocked Chrome storage, permissions, abort/decoder and SSE transport (68 mocked requests). Covered dotted, short, long and punctuation-bearing keys, exact trimming and header preservation, invalid values, stored settings compatibility, key removal, fixed endpoint and reviewed metadata, HTTP and streamed authentication failures ending after one attempt, valid streaming mappings, invalid-output retries and four-attempt exhaustion, stale context, permission denial, credential echoes, Calculator, reference defaults, verification and form differences. Syntax checks used transformed ES modules. A further 2,359 V8 checks against the final service and panel changes covered syntax, mocked panel save/paste handlers, and split positions for literal and JSON-escaped credential protection and ordinary escaped output.
+- **Pending native Chrome:** Follow the v1.4.1 key regression in [README.md](README.md#ai-02-native-chrome-checks-with-a-mock). Actual Chrome password input, browser fetch header handling and session lifecycle remain unverified in this fix. No live Gemini requests ran. Manifest version remains 1.4.0.
+
+### v1.4.1 follow-up review
+
+Reviewed against the v1.4.1 requirements and the AI integration, privacy, streaming and retry requirements in ENHANCEMENTS_V4.md.
+
+- Confirmed that dotted, short, long and punctuation-bearing keys are accepted, surrounding whitespace is trimmed, and invalid replacements cannot overwrite saved credentials. The password input has no key pattern or length limit. The paste handler now uses the same normalization as storage and dispatch, including a paste containing only newlines that a password input would otherwise remove.
+- Added native `Headers` construction before dispatch so a value the browser cannot represent in an HTTP header produces a fixed configuration error without a request or retry. Such characters are preserved in session settings. Authentication remains with Gemini, and the fixed endpoint, optional host permission, trusted session storage and existing header and credential-echo protections are retained.
+- Fixed streamed provider error classification to honor an explicit authentication status even when a numeric error code would otherwise be retryable. Terminal authentication errors also retain their classification if a timeout occurs concurrently. HTTP 401/403, streamed authentication errors and other terminal failures make no output-validation retries. No additional network path was introduced.
+- **Executed:** 1,554 dependency-free V8 assertions against the reviewed implementation, including 81 mocked Gemini requests. The checks covered 21 syntax/static assertions, 76 privacy assertions, 125 key validation assertions, 18 streaming assertions, 45 authentication assertions, 15 retry assertions, 7 lifecycle assertions, 1,205 credential-echo assertions, 25 mocked panel assertions and 17 local feature assertions. Mocked transport, headers, decoder, abort, Chrome storage and permissions exercised the actual service and panel handlers, reviewed metadata, fragmented UTF-8 and SSE framing, successful mapping, validated-only copy, invalid output retry limits, cancellation and key removal, deterministic mapping, verification, calculator and form differences. A separate 1,600 randomized credential-echo cases passed during the review of the existing filter, which was retained.
+- **Pending native Chrome:** The README mock acceptance checks remain required for browser input and paste behavior, actual header conversion, native storage and permission lifecycle, and the full mapping workflows. No live Gemini requests ran. The manifest remains v1.4.0.
+
+### Reference import AI eligibility follow-up
+
+The reported Google Forms case had three named fields and a generic “Your answer” field. The custom reference fields for Name, Email and Phone number are eligible for deterministic mapping. Generic text fields without usable approved labels, groups or semantic hints are deliberately omitted from Gemini metadata. The import panel previously enabled AI whenever any unresolved source existed, even when the shared service would omit every remaining source.
+
+- References now uses the shared metadata preparation to determine eligible unresolved sources when mappings load. When the remaining sources cannot be sent, the AI action is disabled and the status explains how to preview already mapped values or use manual mappings. Empty target profiles receive a specific message. The shared vocabulary filter also recognizes a trailing required-field asterisk on an otherwise approved label without sending arbitrary text.
+- **Executed:** 33 targeted V8 assertions with fictional labels and five mocked import-panel scenarios. Verified deterministic mappings for the three named fields, exclusion of the generic field, local preview and selection of the three mapped values, mocked apply, safe required-marker normalization, mixed eligible and ineligible AI sources, and empty or fully mapped cases. Reran the 1,554-assertion service/panel/local regression suite with 81 mocked Gemini requests; all passed. The native Google Forms page and Chrome UI were not tested by the agent. No live Gemini requests ran and the manifest remains v1.4.0.
+- Follow-up after the user reported the Preview values button was disabled: all three target dropdowns were set to Leave unresolved. The import status now explains that selecting at least one target enables preview, including when the last mapping is cleared. **Executed:** 10 additional mocked panel assertions passed for zero mappings, manual target selection, three selected mappings, local preview pairs, clearing mappings, existing suggestions, AI eligibility and an empty target profile. No live requests or native Chrome tests ran for this follow-up.
+
 ## Version 1.4.0 release
 
 Released in the project on 2026-12-18. The release approver confirmed that all required manual acceptance checks passed. The manifest declares v1.4.0. The following release records and development entries preserve their original results and status at the time of each phase.
