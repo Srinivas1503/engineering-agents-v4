@@ -192,9 +192,11 @@ Return to **Verification** to confirm, reject or change an AI suggestion. **Veri
 
 Both mapping workflows use `ai-service.js`. The structure-only form reader creates a sanitized empty form representation without reading live values for AI. Its reviewed projection contains temporary field IDs, supported control types, recognized autocomplete hints, required flags, order and approved labels or groups. Reference targets use approved schema metadata.
 
-The service uses native fetch with the Gemini streaming REST endpoint. The prompt defines the JSON contract `{"mappings":[{"source":"F1","target":"P1","reason":"Short explanation"}],"unresolved":["F2"]}`. Custom JavaScript validation checks the structure, allowed IDs, complete source coverage, duplicate assignments, reason length and operation-specific target rules. The service can retry up to three times after the initial attempt, using the same reviewed metadata and fixed validation feedback.
+The service uses native fetch with the Gemini streaming REST endpoint. The prompt includes the local `MAPPING_RESPONSE_SCHEMA` and the exact identifiers in the reviewed metadata. The JSON contract remains `{"mappings":[{"source":"F1","target":"P1","reason":"Short explanation"}],"unresolved":["F2"]}`. After a complete stream, the service accepts raw JSON or JSON inside a single complete Markdown code fence. It checks object property names (including duplicate decoded names), types, reason length, allowed IDs and complete source coverage. Verification allows shared targets when appropriate. AI-assisted reference population requires at most one source for each target, and the existing local conflict review and confirmation still apply.
 
-**Streaming Response** shows incoming answer fragments as unvalidated text, with separate attempts. After a successful stream and validation, **Final Response** shows the accumulated JSON and readable suggestions from that same stream. Cancellation, permission or settings changes, stale context, and terminal failures prevent application of results. Network waits stay outside the background operation queue. Saved mappings, deterministic suggestions and manual mapping continue to work without AI, including when a Gemini request fails.
+The service can retry up to three times after the initial attempt, with ordinary waits of 400, 800 and 1600 milliseconds (subject to the existing rate-limit handling). Retries include specific validation requirements derived from the local schema and approved identifiers, using the same reviewed metadata. The existing 4,096-token output limit remains in place. Large mapping requests may exhaust this limit even with concise reasons and retries; local mapping controls remain available.
+
+**Streaming Response** shows incoming answer fragments as unvalidated text, with separate attempts and validation failure details. After a successful stream and validation, **Final Response** shows normalized JSON and readable suggestions from that same stream. Cancellation, permission or settings changes, stale context, and terminal failures prevent application of results. Network waits stay outside the background operation queue. Saved mappings, deterministic suggestions and manual mapping continue to work without AI, including when a Gemini request fails.
 
 #### AI-02 native Chrome checks with a mock
 
@@ -242,6 +244,15 @@ With fictional data and the mock above installed in the side panel, perform the 
 3. Copy the validated response, then use **Clear response**. Confirm the copy and clear feedback and that the Copy button is disabled after clearing. Prepare a new request immediately after clearing or cancelling and confirm previous feedback does not interfere. Repeat the controls in Light, Dark and System, using Tab, Shift+Tab, Enter and Space and checking visible focus.
 
 The focused automated regression harness can also be run from this directory with `node tests/ai-feedback.test.cjs` when a local Node runtime is available. It uses mocked APIs and does not make network requests. Record native Chrome acceptance results separately in PROGRESS.md.
+
+#### v1.4.2 Phase 02 schema and retry checks
+
+Run `node tests/ai-schema.test.cjs` and the Phase 01 regression harness when a local Node runtime is available. Both use fictional data and explicit mocks. For native Chrome acceptance, keep the side panel fetch mock above installed and use the same fictional fixtures and credentials.
+
+1. With the original mock, verify that valid raw JSON becomes a validated response. Reinstall the mock with its `answer` wrapped in a single JSON Markdown code fence. Confirm the Streaming Response preserves the fence and Final Response contains the parsed JSON.
+2. Add a call counter to the mock and return `'{"mappings":[],"mappings":[],"unresolved":[]}'` for the first call only, followed by the valid answer. Confirm the duplicate-property rejection and 400 ms retry waiting display, then the successful validated response. Repeat with an omitted source and an unexpected property. Cancel during retry waiting in a separate trial.
+3. Return the same invalid response on every call and confirm a maximum of four attempts with 400, 800 and 1600 ms ordinary waits. Change the final mock SSE finish reason to `MAX_TOKENS` and verify the token-limit diagnostic and absence of a validated response. Return an HTTP 401 using the existing authentication mock and verify it terminates after one attempt.
+4. With a fixture that has at least two eligible unresolved sources and one eligible target, return two mappings to the same target and include the remaining sources in `unresolved`. Confirm Verification can present the shared-target suggestions, while Reference Population rejects the duplicate target and requires a valid retry. Confirm local import conflict review and explicit confirmation continue to work.
 
 ### Import reference values from a form
 

@@ -428,8 +428,9 @@ function setupAIResponse() {
           currentAttempt.entry.open = false;
         }
         const retrying = update.attempt < MAX_AI_ATTEMPTS;
+        const delay = Number.isFinite(update.retryInMs) ? ` in ${Math.ceil(update.retryInMs / 100) / 10} seconds` : "";
         status.textContent = `Attempt ${update.attempt} of ${MAX_AI_ATTEMPTS} failed. ${update.message}`
-          + (retrying ? ` Waiting to retry (attempt ${update.attempt + 1} of ${MAX_AI_ATTEMPTS})…` : "");
+          + (retrying ? ` Waiting to retry (attempt ${update.attempt + 1} of ${MAX_AI_ATTEMPTS})${delay}…` : "");
         if (retrying) buttonFeedback(submit, "loading", "Waiting to retry...");
       }
     }
@@ -438,17 +439,26 @@ function setupAIResponse() {
     try {
       const settings = await readAISettings();
       if (job !== current) return;
-      task.textContent = current.taskLabel + (settings.model ? " · " + settings.model : "");
+      const modelLabel = settings.model && (!settings.key || !settings.model.includes(settings.key)) ? settings.model : "";
+      task.textContent = current.taskLabel + (modelLabel ? " · " + modelLabel : "");
       const binding = target.binding;
       const lockKey = JSON.stringify([binding.tabId, binding.documentId, binding.recordId, binding.formId,
         binding.profileId ?? binding.target?.profileId ?? scope]);
       outcome = await navigator.locks.request("form-helper-mapping:" + lockKey, { ifAvailable: true }, lock =>
-        lock ? streamMapping({ reviewText: prepared.reviewText, settings, signal: controller.signal, isCurrent, onUpdate })
+        lock ? streamMapping({ reviewText: prepared.reviewText, settings, signal: controller.signal, isCurrent, onUpdate,
+          allowSharedTargets: target.owner === "verification" })
           : { status: "busy", message: "A mapping request for this form is already running." });
     } catch {
       outcome = { status: "error", message: "Could not start the mapping request." };
     }
     if (job !== current) return;
+    if (outcome.status === "ok") {
+      status.textContent = "Checking the reviewed mapping context…";
+      buttonFeedback(submit, "loading", "Checking context...");
+      const stillCurrent = await isCurrent().catch(() => false);
+      if (job !== current) return;
+      if (!stillCurrent) outcome = { status: "stale", message: "The form or reference context changed. Prepare a new request." };
+    }
     if (["stale", "settings", "secret", "safety", "permission", "cancelled"].includes(outcome.status)) {
       resetOutput(outcome.message);
       submit.hidden = false;
