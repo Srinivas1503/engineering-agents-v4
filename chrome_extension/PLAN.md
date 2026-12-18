@@ -332,3 +332,9 @@ Follow the v1.4.1 requirements in [ENHANCEMENTS_V4.md](ENHANCEMENTS_V4.md). Shar
 Use the existing AI Response interface to show action-specific pressed, pending, success and failure states. Serialize settings operations within the panel, retain the storage lock, guard request and clipboard feedback by request identity, and cancel superseded feedback timers. Display streaming, validation and retry lifecycle updates from the shared AI service and route success messages to the originating feature. Reuse existing theme tokens, native disabled controls and live status regions. Run focused mocked regressions and manual Chrome checks with fictional data and mocked Gemini responses.
 
 Implementation and focused mocked regressions are complete. Native Chrome acceptance is pending. See the [Phase 01 progress record](PROGRESS.md#v142-phase-01--ai-user-interface-feedback).
+
+## v1.4.2 Phase 02 — Custom AI Schema Enforcement and Reliability
+
+Define one reusable mapping response schema for the prompt and lightweight local structure checks. Normalize complete raw or fenced JSON, detect duplicate decoded property names by walking valid JSON tokens, and enforce allowed identifiers, coverage and operation-specific cardinality separately. Provide schema- and identifier-derived retry feedback, distinguish empty answers, token limits, invalid output and transport failures, and preserve cancellation, bounded backoff, metadata filtering and credential protection. Keep the existing generation configuration and run mocked service, integration and panel regressions.
+
+Implementation and mocked regression checks are complete. Native Chrome acceptance is pending. See the [Phase 02 progress record](PROGRESS.md#v142-phase-02--custom-ai-schema-enforcement-and-reliability).

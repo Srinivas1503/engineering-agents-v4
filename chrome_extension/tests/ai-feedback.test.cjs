@@ -165,14 +165,16 @@ async function runTests(panelSource, serviceSource, schemaSource, html, css, the
   assert(!get("send").disabled && !get("send").hidden && !get("preview").hidden, "Reviewed preview is required before send");
   pending = click("send"); await click("send"); await flush();
   assert(requests === 1 && state("send") === "loading", "Repeated sends blocked");
+  assert(stream.allowSharedTargets === false, "Reference population requests disallow duplicate AI targets");
   stream.onUpdate({ type: "attempt", attempt: 1 });
   assert(label("status").includes("waiting for Gemini") && get("preview").hidden && !get("send").hidden, "Waiting status with visible send feedback");
   stream.onUpdate({ type: "text", attempt: 1, text: "bad" });
   assert(label("status").includes("streaming response"), "Streaming status");
   stream.onUpdate({ type: "validating", attempt: 1 });
   assert(label("status").includes("validating response"), "Validation status");
-  stream.onUpdate({ type: "rejected", attempt: 1, message: "Invalid JSON." });
+  stream.onUpdate({ type: "rejected", attempt: 1, message: "Invalid JSON.", retryInMs: 400 });
   assert(label("status").includes("Waiting to retry (attempt 2 of 4)"), "Retry waiting status");
+  assert(label("status").includes("Invalid JSON.") && label("status").includes("0.4 seconds"), "Retry status displays validation detail and waiting time");
   assert(get("attempts").children[0].open === false && get("copy").disabled, "Failed output separate and not copyable");
   stream.onUpdate({ type: "attempt", attempt: 2 });
   stream.onUpdate({ type: "validating", attempt: 2 });
@@ -202,6 +204,7 @@ async function runTests(panelSource, serviceSource, schemaSource, html, css, the
   oldStream.onUpdate({ type: "attempt", attempt: 2 }); oldStream.resolve({ status: "ok", result, attempt: 2 }); await pending;
   assert(applied === 1 && label("status") === "Review the metadata before sending.", "Stale stream and outcome ignored");
   pending = click("send"); await flush(); stream.onUpdate({ type: "attempt", attempt: 1 });
+  assert(stream.allowSharedTargets === true, "Verification requests allow shared AI targets");
   stream.resolve({ status: "ok", result, attempt: 1 }); await pending;
   assert(applied === 2 && label("status").includes("Verification"), "Verification-specific success");
   await panel.prepare(target("verification")); pending = click("send"); await flush();
@@ -277,7 +280,37 @@ async function runTests(panelSource, serviceSource, schemaSource, html, css, the
   assert(disablingStream.signal.aborted && get("send").disabled, "Saving disabled Gemini settings aborts streaming and prevents sends");
   disablingStream.resolve({ status: "ok", result, attempt: 1 }); await pending;
   assert(get("copy").disabled && !get("final").open, "Disabled Gemini cannot publish stale output");
-  settings.enabled = true;
+  settings.enabled = true; settingsChange.fire({ [settingsKey]: {} }, "session"); await flush();
+
+  // The live form may change after service validation, before panel application.
+  let liveStructure = structure;
+  await panel.prepare({ ...target("verification"), load: async () => liveStructure });
+  pending = click("send"); await flush(); const beforeLateResult = applied;
+  stream.onUpdate({ type: "attempt", attempt: 1 }); liveStructure = { ...structure, scope: "changed-form" };
+  stream.resolve({ status: "ok", result, attempt: 1 }); await pending;
+  assert(applied === beforeLateResult && get("copy").disabled && !get("final").open, "Live form changes after service completion prevent panel application");
+
+  // An invalidation while the final local context check is pending wins over the response.
+  const finalCheck = deferred(); let loadCount = 0;
+  await panel.prepare({ ...target("reference-import"), load: async () => ++loadCount === 1 ? structure : finalCheck.promise });
+  pending = click("send"); await flush(); const beforeInvalidation = applied;
+  stream.onUpdate({ type: "attempt", attempt: 1 }); stream.resolve({ status: "ok", result, attempt: 1 }); await flush();
+  settings.enabled = false; settingsChange.fire({ [settingsKey]: {} }, "session"); await flush();
+  finalCheck.resolve(structure); await pending;
+  assert(loadCount === 2 && applied === beforeInvalidation && get("copy").disabled, "Settings invalidation during the final panel check discards the result");
+  settings.enabled = true; settingsChange.fire({ [settingsKey]: {} }, "session"); await flush();
+
+  await panel.prepare(target("unknown")); pending = click("send"); await flush();
+  assert(stream.allowSharedTargets === false, "An unrecognized owner cannot enable shared targets");
+  await click("cancel"); stream.resolve({ status: "cancelled", message: "AI request cancelled." }); await pending;
+
+  const originalSettings = { ...settings };
+  settings.model = "gemini-fixture"; settings.key = "fixture";
+  settingsChange.fire({ [settingsKey]: {} }, "session"); await flush();
+  await panel.prepare(target("verification")); pending = click("send"); await flush();
+  assert(!label("task").includes(settings.key), "Task display cannot expose a credential that overlaps the model ID");
+  stream.resolve({ status: "config", message: "Check Gemini settings." }); await pending;
+  settings = originalSettings; settingsChange.fire({ [settingsKey]: {} }, "session"); await flush();
   fakeWindow.fire("pagehide"); assert(timers.size === 0, "Feedback timers cleaned on page exit");
 
   // Exercise the actual storage helpers, request contract, and lifecycle with mocked APIs and SSE.
