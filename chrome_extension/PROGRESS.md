@@ -1,5 +1,104 @@
 # Form Helper progress
 
+## Version 1.4.2 release
+
+Released in the project on 2026-12-19. The release approver explicitly confirmed that the v1.4.2 manual acceptance tests were completed successfully and approved release finalization. The manifest declares v1.4.2.
+
+### Release summary
+
+- Phase 01 adds visible AI settings and request feedback, operation guards, focus restoration and task-specific success messages for References and Verification.
+- Phase 02 introduces the reusable response schema, raw and fenced JSON normalization, duplicate-property detection, structural and mapping-specific checks, precise validation feedback and bounded retries. Streaming, cancellation, credential-echo protection and final scope/configuration checks preserve the existing safeguards.
+- Phase 03 documents the actual AI architecture, request metadata, schema and prompt, validation, privacy, retry handling and acceptance checklist. The retained local integration suite covers the existing feature workflows with mocked APIs. The final release-readiness review fixed the remaining normalized credential overlap and late configuration invalidation issues and expanded the documentation regression checks.
+
+### Verified release results
+
+| Test category | Result |
+| --- | --- |
+| `tests/ai-schema.test.cjs` | 177 passed |
+| `tests/ai-feedback.test.cjs` | 115 passed |
+| `tests/local-integration.test.cjs` | 68 passed |
+| Final automated regression | **360 passed** both before and after the version update, using fictional data and mocked APIs in the available JavaScript V8 environment. |
+| JavaScript parsing | All 14 runtime script bodies parsed in V8 after module import/export declarations were removed. |
+| Manual Chrome acceptance | **Passed, as confirmed by the release approver on 2026-12-19.** Overall completion and approval were supplied; individual browser versions, fixture URL schemes and observations were not supplied. Native tests were not independently rerun by the agent during finalization. |
+| Live Gemini | No live Gemini requests were made during finalization, and no live model compatibility results were supplied. Mocked automated tests remain distinct from manual approval and live model testing. |
+
+### Release preparation and scope
+
+Updated `manifest.json`, the release-version assertion in `tests/ai-feedback.test.cjs`, `README.md`, `PLAN.md` and this progress record. The final source comparison confirmed that the manifest changed only in its version and the retained runtime JavaScript, HTML, CSS, theme and fixture assets matched the reviewed candidate. The schema, prompt, metadata allowlist, credential handling, retry configuration and existing feature code were preserved. No dependencies, permissions, runtime functionality or Git operations were added. No release-blocking failures were found in the final regression suite.
+
+### Remaining limitations
+
+- Live Gemini model compatibility is not independently verified. Models may produce malformed, incomplete, incorrectly mapped or token-limited responses even with prompt guidance and controlled retries. The existing 4,096-output-token limit and bounded stream/answer sizes remain in effect. Local mapping controls remain usable when AI suggestions fail.
+- Metadata filtering and sensitive-field exclusion are best-effort. Some eligible metadata may reveal context, and unapproved labels may require manual mapping. Users must review metadata before sending and confirm AI suggestions before using local values. Actual form and reference values stay local.
+- API keys remain trusted session-only credentials. Browser-held credentials remain accessible to sufficiently privileged browser tools, and Chrome header encoding restrictions still apply. Removing the key cancels affected requests but cannot retract a request already dispatched to Gemini.
+- The extension supports connected main-document capture, with Chrome restrictions on restricted pages and file URL permissions. Native selections and panel closing retain their existing compatibility constraints. See [README.md](README.md#known-limitations) and [permissions and privacy](README.md#permissions-and-privacy).
+
+The following development and earlier release records preserve their original status, version and test evidence at each checkpoint. The v1.4.2 release approval recorded above supersedes its earlier pending acceptance entries.
+
+## v1.4.2 final release-readiness review
+
+Reviewed all three implementation phases against `REQUIREMENTS.md` on 2026-12-19. **Ready for manual Chrome acceptance; release approval remains pending.** The manifest remains at v1.4.1.
+
+### Findings and fixes
+
+- Credential-echo protection checked streamed text and decoded mapping reasons, but serializing a different JSON escape spelling for Final Response and Copy could create an exact credential overlap in the normalized JSON. The service now also checks the exact pretty-printed JSON representation before accepting a result. A fictional opaque credential with escaped backslashes reproduced the issue and is rejected by the new regression.
+- The final panel scope check could finish after a committed credential or permission change whose browser change notification was still queued. The panel now rereads the current settings and optional host access after the local context check and compares the settings with the request configuration. Job identity and change notifications continue to protect cancellation and stale results. Failed configuration reads, revoked access and settings changes discard the result; cancellation during the additional local read also prevents publication. Local verification and import confirmation retain their existing freshness checks.
+- README was clarified to describe the local candidate metadata reader and subsequent allowlist, the final settings/permission checks, credential protection of normalized JSON, positive `Retry-After` handling and all four local sections plus AI Response. The automated schema suite now compares the complete documented schema, both operation prompts and retry template, endpoint/header/generation settings, ordinary retry delays, timeout and rate-limit rules with actual source behavior, and runs the documented valid and invalid response examples through the real validator.
+
+### Final automated regression results
+
+The starting Phase 03 suites passed all 334 checks (155 schema, 111 feedback and 68 local integration). Expanded diagnostic runs against the pre-review implementation reproduced three failures: one normalized credential overlap and two late configuration invalidation cases. After correction, the full retained suites passed in the available JavaScript V8 environment using fictional data and mocked APIs.
+
+| Suite | Executed result |
+| --- | ---: |
+| `tests/ai-schema.test.cjs` | 177 passed |
+| `tests/ai-feedback.test.cjs` | 115 passed |
+| `tests/local-integration.test.cjs` | 68 passed |
+| Total | **360 passed** |
+
+All 14 runtime JavaScript bodies also parsed in V8 after stripping module import/export declarations. The new documentation checks matched the actual complete schema, prompt and request configuration, and all documented response examples behaved as described. Comparisons with the pre-review source confirm that `MAPPING_RESPONSE_SCHEMA`, metadata projection/allowlist and session storage, the streamed credential filter, reference and verification feature modules, local feature modules, requirements, panel HTML/styles and manifest remain unchanged. The actual request generation configuration has only `candidateCount: 1` and `maxOutputTokens: 4096`; the prompt-based schema is enforced locally. Ordinary retry waits remain 400, 800 and 1600 ms with a maximum of four attempts, 30-second attempt timeout and the existing rate-limit handling. The retained tests cover the Phase 01 feedback and Phase 02 validation, streaming, retry, privacy and operation rules, plus the Phase 03 mocked local integration flows. No dependency or permission changes were made.
+
+This final review modified `ai-service.js`, `sidepanel.js`, `tests/ai-schema.test.cjs`, `tests/ai-feedback.test.cjs`, `README.md` and this record. No unrelated feature was added. No pending failure remains in the retained automated suites.
+
+### Outstanding acceptance and release decision
+
+Native Chrome acceptance remains pending for every group in the [v1.4.2 checklist](README.md#v142-manual-chrome-acceptance-checklist). Use fictional data and install the mocked fetch before reviewed AI requests. Verify native keyboard and pointer interaction, themes, settings and permission changes, clipboard, rectangle geometry/exclusions, session restart and tab/document isolation, deterministic/manual workflows, both AI suggestion flows, checkpoints and unchanged form submission. The mocked suites are application-level evidence only; native Chrome behavior, model-specific SSE variants and live Gemini compatibility have yet to be demonstrated. No live API calls or Git operations were performed. Explicit manual acceptance approval is still required before the version update or release completion.
+
+## v1.4.2 Phase 03 — Documentation, Integration and Release Preparation
+
+Completed documentation and mocked integration regression testing on 2026-12-18. **Ready for manual Chrome acceptance. Release approval is pending.** The manifest still declares v1.4.1. Updating the version and marking the release complete require explicit approval of the native acceptance results.
+
+| Phase | Implementation and review evidence |
+| --- | --- |
+| Phase 01 — AI feedback | Initial implementation passed 53 mocked checks; follow-up review corrected settings refresh, credential removal, overlapping permission/clipboard operations and focus restoration, then passed 104 checks. Subsequent regression suites retain the Phase 01 behavior checks. See the [Phase 01 record](#v142-phase-01--ai-user-interface-feedback). |
+| Phase 02 — Schema enforcement and reliability | Initial implementation passed 122 schema and 107 integration checks. The review corrected credential-overlap guards, malformed SSE handling, terminal error precedence, cardinality, cancellation and stale-context application, then passed 155 schema and 111 feedback/integration checks. See the [Phase 02 review](#phase-02-follow-up-code-review). |
+| Phase 03 — Integration and release preparation | Re-ran both retained suites, added a local integration harness, documented the actual architecture and prompt, and prepared release notes and native acceptance checklist. No confirmed production integration regression required a runtime change. |
+
+### Executed integration tests
+
+| Suite | Result | Scope |
+| --- | ---: | --- |
+| `tests/ai-schema.test.cjs` | 155 passed | Schema, prompt, raw/fenced JSON, duplicate properties, business rules, streaming, retries, terminal failures, cancellation, stale settings and privacy. |
+| `tests/ai-feedback.test.cjs` | 111 passed | AI panel operations, timers, settings and permission feedback, credential storage and validation, References/Verification destinations, context invalidation, copying, theme resolution and manifest checks. |
+| `tests/local-integration.test.cjs` | 68 passed | Calculator parsing/operations and session storage; canonical and blank profile creation, rename, select, delete and explicit persistence; capture and highlight verification; deterministic suggestions, manual/AI scope-checked confirmation, Verify All, saved mapping reuse, Locate Field; reference import preview, strict conflict check, stale value rejection and explicit local population; checkpoints, comparison, pre-submission copy and isolation; controlled rectangle collection and sensitive/user exclusion; validated selection handoff; theme, Quick Actions, panel choices, New Record and simulated browser restart. |
+| Total | **334 passed** | Mocked functional and static checks. |
+
+The three suites ran in the available JavaScript V8 execution environment with fictional fixtures. The new integration harness invokes the actual local feature modules with mocked Chrome storage, content-script form reads and controlled DOM rectangles. It uses a test-only deterministic digest fallback when the native Web Crypto API is unavailable; no cryptographic or browser layout conformance is claimed from this mock. The earlier historical release-test scripts are absent from this directory, so their historical counts were not rerun. All retained suites ran. No live Gemini request was made.
+
+The final verification reran all 334 checks from disk, parsed all 14 runtime JavaScript bodies in V8 after removing module import/export declarations, and compared the complete README response-schema example to the actual `MAPPING_RESPONSE_SCHEMA` object. The schemas matched. Pre- and post-phase source reads matched for every runtime script, panel HTML, CSS, theme, requirements, manifest and both retained AI test files.
+
+### Files and release scope
+
+- Phase 01 and Phase 02 implementation files `ai-service.js` and `sidepanel.js`, and Phase 01 feedback markup/styles, are retained with the reviewed behavior. Their focused regression tests are `tests/ai-feedback.test.cjs` and `tests/ai-schema.test.cjs`.
+- Phase 03 modified `README.md`, `PLAN.md` and this progress record, and added `tests/local-integration.test.cjs`. The README now distinguishes canonical reference profiles, reviewed request metadata and mapping response schema; documents the actual prompt, validation, streaming, retries, privacy boundaries, examples and troubleshooting; and provides the release summary and [manual Chrome checklist](README.md#v142-manual-chrome-acceptance-checklist).
+- No production feature, dependency, permission or manifest change was required during this phase. No Git operation was performed.
+
+### Native acceptance and pending release work
+
+All checklist groups remain **pending** for v1.4.2. The Chrome and Node executables were unavailable on the command path used for these checks, and native testing was not performed. Historical native approval of v1.4.1 and earlier releases remains recorded below. The mocked tests establish application-level behavior; actual Chrome layout, focus, drag gestures, context-menu interaction, permission prompts, clipboard integration, real session restart and actual model-specific SSE compatibility remain unverified in this release. Use fictional data and the README's panel fetch mock for native acceptance. Any live model testing requires separate authorization.
+
+There are no known unresolved failures in the retained automated suites. Known product limitations remain the restricted metadata vocabulary and best-effort exclusions, possible incorrect suggestions despite schema validation, finite stream and output limits, and model-dependent compliance with the prompt. The extension remains usable with AI disabled. After manual acceptance is explicitly approved, record the observed results and update the manifest to v1.4.2 in the release step. This entry does not constitute release approval.
+
 ## v1.4.2 Phase 02 — Custom AI Schema Enforcement and Reliability
 
 Implementation and focused automated regression checks completed on 2026-12-18. Native Chrome acceptance remains pending.

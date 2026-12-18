@@ -300,6 +300,35 @@ async function runTests(panelSource, serviceSource, schemaSource, html, css, the
   assert(loadCount === 2 && applied === beforeInvalidation && get("copy").disabled, "Settings invalidation during the final panel check discards the result");
   settings.enabled = true; settingsChange.fire({ [settingsKey]: {} }, "session"); await flush();
 
+  // A browser change notification can arrive after the final context read.
+  // The panel must verify current configuration before publishing the result.
+  for (const change of ["credential", "permission"]) {
+    const publicationCheck = deferred(); let publicationReads = 0;
+    const previousSettings = { ...settings }, previousAccess = access;
+    await panel.prepare({ ...target("verification"), load: async () => ++publicationReads === 1 ? structure : publicationCheck.promise });
+    pending = click("send"); await flush(); const beforePublication = applied;
+    stream.onUpdate({ type: "attempt", attempt: 1 }); stream.resolve({ status: "ok", result, attempt: 1 }); await flush();
+    if (change === "credential") settings.key = "NEW.FICTIONAL.KEY";
+    else access = false;
+    // Simulate a committed browser change whose notification is still queued.
+    publicationCheck.resolve(structure); await pending;
+    assert(publicationReads === 2 && applied === beforePublication && get("copy").disabled && !get("final").open,
+      `Late ${change} change without a delivered notification cannot publish a stale result`);
+    settings = previousSettings; access = previousAccess;
+    settingsChange.fire({ [settingsKey]: {} }, "session"); permissionAdded.fire({ origins: [origin] }); await flush();
+  }
+  for (const action of ["fail", "cancel"]) {
+    await panel.prepare(target("verification")); pending = click("send"); await flush(); const beforeConfigCheck = applied;
+    readGate = deferred();
+    stream.onUpdate({ type: "attempt", attempt: 1 }); stream.resolve({ status: "ok", result, attempt: 1 }); await flush();
+    if (action === "fail") readGate.reject(new Error("fixture configuration read failure"));
+    else { await click("cancel"); readGate.resolve({ ...settings }); }
+    await pending; readGate = undefined;
+    assert(applied === beforeConfigCheck && get("copy").disabled && !get("final").open
+      && label("status").includes(action === "fail" ? "Could not recheck Gemini settings" : "AI request cancelled"),
+      `Final configuration recheck handles ${action} without publishing output`);
+  }
+
   await panel.prepare(target("unknown")); pending = click("send"); await flush();
   assert(stream.allowSharedTargets === false, "An unrecognized owner cannot enable shared targets");
   await click("cancel"); stream.resolve({ status: "cancelled", message: "AI request cancelled." }); await pending;
@@ -396,7 +425,7 @@ async function runTests(panelSource, serviceSource, schemaSource, html, css, the
     assert(theme.split(`--${token}:`).length === 3, `Feedback theme token ${token} is defined in both themes`);
   }
   const manifest = JSON.parse(manifestText);
-  assert(manifest.version === "1.4.1" && manifest.manifest_version === 3, "Release and manifest versions unchanged");
+  assert(manifest.version === "1.4.2" && manifest.manifest_version === 3, "Approved release version and Manifest V3");
   assert(manifest.permissions.join(",") === "sidePanel,storage,activeTab,scripting,contextMenus" && manifest.optional_host_permissions.join(",") === origin, "Existing permissions and sole optional Gemini origin preserved");
   assert(manifest.content_security_policy.extension_pages === "script-src 'self'; object-src 'self'; connect-src https://generativelanguage.googleapis.com;", "Existing extension CSP preserved");
   return checks;

@@ -1,6 +1,6 @@
 # Form Helper implementation plan
 
-[REQUIREMENTS.md](REQUIREMENTS.md) defines the baseline. Form Helper v1.4.0 is released with AI-01, AI-02 and AI-03 complete. See the [v1.4.0 plan](#v140-implementation-plan) and [release record](PROGRESS.md#version-140-release). Original workflows remain local, and only explicitly authorized Gemini requests send reviewed sanitized metadata. The earlier sections preserve the original plans and the [v1.2.0 plan](#v120-implementation-plan) for Phases 11–19, along with the v1.3.0 enhancements.
+[REQUIREMENTS.md](REQUIREMENTS.md) defines the baseline. Form Helper v1.4.2 is released with all three AI usability and reliability phases complete. See the [v1.4.2 release record](PROGRESS.md#version-142-release). Original workflows remain local, and only explicitly authorized Gemini requests send reviewed sanitized metadata. The earlier sections preserve the original plans, including the [v1.4.0 AI plan](#v140-implementation-plan), the [v1.2.0 plan](#v120-implementation-plan) for Phases 11–19 and the v1.3.0 enhancements.
 
 ## Proposed project structure
 
@@ -331,10 +331,16 @@ Follow the v1.4.1 requirements in [ENHANCEMENTS_V4.md](ENHANCEMENTS_V4.md). Shar
 
 Use the existing AI Response interface to show action-specific pressed, pending, success and failure states. Serialize settings operations within the panel, retain the storage lock, guard request and clipboard feedback by request identity, and cancel superseded feedback timers. Display streaming, validation and retry lifecycle updates from the shared AI service and route success messages to the originating feature. Reuse existing theme tokens, native disabled controls and live status regions. Run focused mocked regressions and manual Chrome checks with fictional data and mocked Gemini responses.
 
-Implementation and focused mocked regressions are complete. Native Chrome acceptance is pending. See the [Phase 01 progress record](PROGRESS.md#v142-phase-01--ai-user-interface-feedback).
+Implementation and focused mocked regressions were completed at this checkpoint. Native Chrome acceptance was subsequently approved for v1.4.2. See the [Phase 01 progress record](PROGRESS.md#v142-phase-01--ai-user-interface-feedback).
 
 ## v1.4.2 Phase 02 — Custom AI Schema Enforcement and Reliability
 
 Define one reusable mapping response schema for the prompt and lightweight local structure checks. Normalize complete raw or fenced JSON, detect duplicate decoded property names by walking valid JSON tokens, and enforce allowed identifiers, coverage and operation-specific cardinality separately. Provide schema- and identifier-derived retry feedback, distinguish empty answers, token limits, invalid output and transport failures, and preserve cancellation, bounded backoff, metadata filtering and credential protection. Keep the existing generation configuration and run mocked service, integration and panel regressions.
 
-Implementation and mocked regression checks are complete. Native Chrome acceptance is pending. See the [Phase 02 progress record](PROGRESS.md#v142-phase-02--custom-ai-schema-enforcement-and-reliability).
+Implementation and mocked regression checks were completed at this checkpoint. Native Chrome acceptance was subsequently approved for v1.4.2. See the [Phase 02 progress record](PROGRESS.md#v142-phase-02--custom-ai-schema-enforcement-and-reliability).
+
+## v1.4.2 Phase 03 — Documentation, Integration and Release Preparation
+
+Document the actual AI architecture, canonical profile and metadata structures, response schema, prompt, local validation, streaming and retry handling, privacy and limitations. Run the retained schema and feedback tests and focused local integration checks. Prepare the release summary and native Chrome acceptance checklist using fictional data and mocked Gemini responses.
+
+Documentation and mocked integration regressions are complete. The release approver confirmed successful manual acceptance and explicitly approved release finalization on 2026-12-19. The manifest declares v1.4.2. See the [Phase 03 progress record](PROGRESS.md#v142-phase-03--documentation-integration-and-release-preparation) and [release record](PROGRESS.md#version-142-release).

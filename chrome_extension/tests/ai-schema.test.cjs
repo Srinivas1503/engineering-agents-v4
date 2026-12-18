@@ -1,6 +1,6 @@
 // Run with Node: node tests/ai-schema.test.cjs
 // All data is fictional. Every Gemini response and timer is mocked.
-async function runSchemaTests(serviceSource, referenceSchemaSource) {
+async function runSchemaTests(serviceSource, referenceSchemaSource, readmeSource) {
   let checks = 0;
   function assert(condition, message) {
     if (!condition) throw new Error(message);
@@ -176,6 +176,41 @@ async function runSchemaTests(serviceSource, referenceSchemaSource) {
   assert(corrected.requests.every(request => privateMarkers.every(marker => !JSON.stringify(request.body).includes(marker) && !request.url.includes(marker))), "Schema prompt and retries exclude private values, local identifiers and the key");
   assert(corrected.requests.every(request => request.url === "https://generativelanguage.googleapis.com/v1beta/models/gemini-fixture:streamGenerateContent?alt=sse" && request.config.headers.get("x-goog-api-key") === settings.key && request.config.credentials === "omit" && request.config.redirect === "error"), "Fixed endpoint, authentication header and transport controls preserved");
   assert(corrected.requests.every(request => JSON.stringify(request.body.generationConfig) === '{"candidateCount":1,"maxOutputTokens":4096}'), "Generation config stays compatible without provider-enforced schemas or thinking settings");
+
+  // Release documentation is checked against the actual schema, requests and
+  // validator, so it cannot silently become an outdated description.
+  const section = (heading, next) => readmeSource.slice(readmeSource.indexOf(heading), readmeSource.indexOf(next));
+  const codeBlock = (body, language) => body.match(new RegExp("```" + language + "\\r?\\n([\\s\\S]*?)\\r?\\n```"))[1].replaceAll("\r\n", "\n");
+  const documentedMetadata = JSON.parse(codeBlock(section("### The three data structures", "### Gemini configuration and authentication"), "json"));
+  const documentedSchema = JSON.parse(codeBlock(section("### Mapping response schema", "### Actual prompt generation"), "json"));
+  assert(JSON.stringify(documentedSchema) === JSON.stringify(service.MAPPING_RESPONSE_SCHEMA), "README complete schema equals runtime schema");
+  const documentedPrompt = codeBlock(section("### Actual prompt generation", "### Response normalization and validation"), "text");
+  function renderDocumentedPrompt(rule, feedback) {
+    return documentedPrompt.replace("<compact JSON serialization of MAPPING_RESPONSE_SCHEMA>", JSON.stringify(documentedSchema))
+      .replace("<operation-specific target rule>", rule)
+      .replace("<optional retry requirement>\n", feedback ? `Additional requirement for this attempt: ${feedback}\n` : "")
+      .replace("<exact reviewed JSON metadata>", reviewText);
+  }
+  const verificationRule = "Targets may repeat when appropriate.";
+  assert(firstPrompt === renderDocumentedPrompt(verificationRule), "README Verification prompt matches actual generated prompt exactly");
+  assert(retryPrompt === renderDocumentedPrompt(verificationRule, corrected.updates.find(update => update.type === "rejected").message), "README retry template matches actual generated retry exactly");
+  const apiDoc = section("### Gemini configuration and authentication", "### Mapping response schema");
+  const documentedUrl = apiDoc.match(/`(https:\/\/[^`]+)`/)[1].replace("{model}", settings.model);
+  const documentedConfig = Object.fromEntries([...apiDoc.matchAll(/`(candidateCount|maxOutputTokens): (\d+)`/g)].map(([, field, value]) => [field, Number(value)]));
+  assert(documentedUrl === corrected.requests[0].url && JSON.stringify(documentedConfig) === JSON.stringify(corrected.requests[0].body.generationConfig)
+    && apiDoc.includes("`x-goog-api-key`"), "README API endpoint, key header and generation configuration match the actual request");
+  const responseDoc = section("### Response normalization and validation", "### Streaming, retries and diagnostics");
+  const documentedValid = codeBlock(responseDoc, "json");
+  assert(service.validateMappingResponse(documentedValid, documentedMetadata).mappings[0].source === "F1", "README valid response example passes the actual validator");
+  const invalidExamples = [...responseDoc.matchAll(/^\| `([^`]+)` \| .+\|\r?$/gm)].map(match => match[1]);
+  const invalidCodes = ["schema", "schema", "schema", "duplicate-property", "identifiers", "reason", "duplicate", "coverage", "cardinality", "json"];
+  assert(invalidExamples.length === invalidCodes.length, "README invalid-response examples are all covered");
+  for (const [index, example] of invalidExamples.entries()) {
+    let code;
+    try { service.validateMappingResponse(example, documentedMetadata, { allowSharedTargets: invalidCodes[index] !== "cardinality" }); }
+    catch (error) { code = error.code; }
+    assert(code === invalidCodes[index], `README invalid response example ${index + 1} rejects for the documented reason`);
+  }
   for (const key of ["additionalProperties", "v1beta", "candidateCount"]) {
     const collision = { ...settings, key };
     const blockedRequest = await stream([complete(valid)], { settings: collision, readSettings: async () => collision });
@@ -196,6 +231,7 @@ async function runSchemaTests(serviceSource, referenceSchemaSource) {
 
   const cardinality = await stream([complete(shared), complete(valid)], { allowSharedTargets: false });
   assert(cardinality.outcome.status === "ok" && cardinality.requests.length === 2 && promptText(cardinality.requests[0]).includes("Each target may appear at most once"), "Reference population applies strict cardinality through the shared request");
+  assert(promptText(cardinality.requests[0]) === renderDocumentedPrompt("Each target may appear at most once. Leave competing uncertain sources unresolved."), "README Reference Population prompt matches actual generated prompt exactly");
   assert(promptText(cardinality.requests[1]).includes("Use target P1 at most once"), "Duplicate-target retry has specific feedback");
   const verification = await stream([complete(shared)], { allowSharedTargets: true });
   assert(verification.outcome.status === "ok" && verification.requests.length === 1 && verification.outcome.result.mappings.length === 2, "Verification keeps shared target behavior");
@@ -261,16 +297,26 @@ async function runSchemaTests(serviceSource, referenceSchemaSource) {
   const exhausted = await stream(Array.from({ length: 4 }, () => complete("{}")));
   assert(exhausted.outcome.status === "exhausted" && exhausted.requests.length === 4, "Four attempts maximum");
   assert(exhausted.delays.join() === "400,800,1600" && exhausted.updates.filter(update => update.type === "rejected").map(update => update.retryInMs).join() === "400,800,1600,", "Exact ordinary retry backoff and no delay after final failure");
+  const retryDoc = section("### Streaming, retries and diagnostics", "### Privacy, structured output and limitations");
+  const documentedWaits = /Ordinary retry waits are (\d+), (\d+) and (\d+) ms/.exec(retryDoc).slice(1).map(Number);
+  assert(documentedWaits.join() === exhausted.delays.join() && retryDoc.includes("one initial attempt and at most three retries"), "README attempt limit and ordinary retry delays match execution");
   const rate = await stream([httpError(429, "2"), complete(valid)]);
   assert(rate.outcome.status === "ok" && rate.delays.join() === "2000" && rate.updates.find(update => update.type === "rejected").message.includes("request limit"), "Rate-limit retry respects Retry-After");
   const longRate = await stream([httpError(429, "11")]);
   assert(longRate.outcome.status === "rate-wait" && longRate.requests.length === 1 && longRate.delays.length === 0, "Long rate-limit waits stay terminal");
+  const documentedRateLimit = Number(/on 429 up to (\d+) seconds/.exec(retryDoc)[1]);
+  const boundaryRate = await stream([httpError(429, String(documentedRateLimit)), complete(valid)]);
+  const exceedingRate = await stream([httpError(429, String(documentedRateLimit + 1))]);
+  const fallbackRate = await stream([httpError(429, "0"), complete(valid)]);
+  assert(boundaryRate.outcome.status === "ok" && boundaryRate.delays.join() === String(documentedRateLimit * 1000)
+    && exceedingRate.outcome.status === "rate-wait" && fallbackRate.delays.join() === "1200" && retryDoc.includes("1,200 ms"), "README rate-limit bound and fallback match execution");
   const timeout = await stream([() => {
     const id = [...timers].find(([, timer]) => timer.ms === 30000)?.[0];
     fireTimer(id);
     throw new Error("Fictional aborted fetch");
   }, complete(valid)]);
   assert(timeout.outcome.status === "ok" && timeout.updates.find(update => update.type === "rejected").message.includes("timed out"), "Request timeout is distinguished and retried");
+  assert(/Abort the attempt after (\d+) seconds/.exec(retryDoc)[1] === "30", "README timeout matches the actual 30,000 ms timer exercised above");
   const namedTimeout = await stream([sse([{ error: { code: 500, status: "DEADLINE_EXCEEDED" } }]), complete(valid)]);
   assert(namedTimeout.outcome.status === "ok" && namedTimeout.delays.join() === "400" && namedTimeout.updates.find(update => update.type === "rejected").message.includes("timed out"), "An explicit provider deadline has timeout diagnostics and ordinary backoff");
 
@@ -326,6 +372,15 @@ async function runSchemaTests(serviceSource, referenceSchemaSource) {
   const opaqueEcho = await stream([sse([candidate(opaqueAnswer.slice(0, opaqueCut)), candidate(opaqueAnswer.slice(opaqueCut), "STOP")])],
     { settings: opaque, readSettings: async () => opaque });
   assert(opaqueEcho.outcome.status === "secret" && !opaqueEcho.updates.filter(update => update.type === "text").map(update => update.text).join("").includes("FICTIONAL"), "Escaped backslash and quote in an opaque credential remain protected across fragments");
+  // A different JSON escape spelling can become a literal credential overlap
+  // only when the validated object is serialized for Final Response and Copy.
+  const reencoded = { ...settings, key: String.raw`FICTIONAL\\KEY` };
+  const alternateEncoding = String.raw`{"mappings":[{"source":"F1","target":"P1","reason":"FICTIONAL\u005cKEY"}],"unresolved":["F2"]}`;
+  assert(!alternateEncoding.includes(reencoded.key) && !JSON.parse(alternateEncoding).mappings[0].reason.includes(reencoded.key)
+    && JSON.stringify(JSON.parse(alternateEncoding), null, 2).includes(reencoded.key), "Fixture overlaps the credential only in normalized JSON");
+  const normalizedEcho = await stream([complete(alternateEncoding)], { settings: reencoded, readSettings: async () => reencoded });
+  assert(normalizedEcho.outcome.status === "secret" && !normalizedEcho.outcome.result && normalizedEcho.requests.length === 1,
+    "Final normalized JSON cannot publish or copy a re-encoded credential overlap");
   assert(unexpectedFetches === 0 && timers.size === 0, "Every request used an explicit mock and timers are cleaned up");
   return checks;
 }
@@ -333,7 +388,7 @@ async function runSchemaTests(serviceSource, referenceSchemaSource) {
 if (typeof require === "function") {
   const fs = require("node:fs"), path = require("node:path");
   const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
-  runSchemaTests(read("ai-service.js"), read("features/reference-schema.js"))
+  runSchemaTests(read("ai-service.js"), read("features/reference-schema.js"), read("README.md"))
     .then(count => console.log(`${count} mocked schema and reliability checks passed.`))
     .catch(error => { console.error(error.message); process.exitCode = 1; });
 }
