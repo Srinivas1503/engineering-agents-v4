@@ -313,6 +313,15 @@ fieldset {
 #template-status { margin: 4px 0 0; }
 #template-status:empty { display: none; }
 
+#reference-import { margin-block: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; }
+#import-controls { margin-block-start: 8px; }
+#import-controls select { display: block; inline-size: 100%; margin-block: 4px 8px; }
+#import-rows { padding: 0; list-style: none; }
+#import-rows li { padding: 8px; margin-block: 6px; background: var(--inset); border-radius: 7px; }
+#import-rows .import-value { white-space: pre-wrap; }
+#import-controls .import-checkbox { display: flex; align-items: center; gap: 6px; }
+#import-controls .import-checkbox input { inline-size: auto; margin: 0; }
+
 #ai-response :is(details, fieldset, pre) {
   margin-block: 8px;
   padding: 8px;

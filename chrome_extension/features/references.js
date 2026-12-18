@@ -10,6 +10,63 @@ function nameInUse(items, name, id) {
   return items.some(item => item.id !== id && item.name.toLowerCase() === normalized);
 }
 
+async function templateFields(template) {
+  if (typeof template !== "string" || template.length > 36) return null;
+  const definitions = template === "blank" ? []
+    : (await getReferenceTemplates()).find(item => item.id === template)?.fields
+      ?? (template === "personal" ? templateDefaults(true) : null);
+  return definitions?.filter(field => field.enabled).map(({ enabled, ...definition }) => ({
+    ...structuredClone(definition), id: definition.key, value: ""
+  })) ?? null;
+}
+
+export async function getReferenceImportTarget(target) {
+  const state = await getReferenceState();
+  if (typeof target?.profileId === "string" && target.templateId === undefined) {
+    const profile = state.profiles.find(item => item.id === target.profileId);
+    return profile ? { status: "ok", state, profile } : { status: "missing-profile" };
+  }
+  const name = referenceName(target?.name);
+  if (target?.profileId !== undefined || !name) return { status: "invalid-name" };
+  if (nameInUse(state.profiles, name)) return { status: "duplicate-name" };
+  if (state.profiles.length >= PROFILE_LIMIT) return { status: "profile-limit" };
+  const fields = await templateFields(target.templateId);
+  if (!fields) return { status: "invalid-template" };
+  if (!fields.length) return { status: "empty-template" };
+  return { status: "ok", state, profile: { id: null, name, fields }, templateId: target.templateId };
+}
+
+export async function applyReferenceImport({ state, profile }, values, overwrite, recheck) {
+  const updates = new Map(values.map(({ referenceId, value }) => [referenceId, value]));
+  const changed = new Map();
+  if (!updates.size || updates.size !== values.length) return { status: "invalid-selection" };
+  for (const [id, value] of updates) {
+    const field = profile.fields.find(item => item.id === id);
+    if (!field || referenceText(value) !== value || typeof value !== "string" || !value.trim()) {
+      return { status: "invalid-selection" };
+    }
+    if (field.value === value) continue;
+    if (field.value && !overwrite) return { status: "confirm-overwrite" };
+    changed.set(field.id, value);
+  }
+  if (!changed.size) return { status: "no-changes" };
+  const isNew = profile.id === null;
+  const updated = {
+    ...profile, id: profile.id ?? crypto.randomUUID(), fields: profile.fields.map(field => ({
+      ...field, id: isNew ? crypto.randomUUID() : field.id, value: changed.get(field.id) ?? field.value
+    }))
+  };
+  const next = { ...state, activeId: isNew ? updated.id : state.activeId,
+    profiles: isNew ? [...state.profiles, updated] : state.profiles.map(item => item.id === profile.id ? updated : item) };
+  const invalidation = isNew ? {} : { profileId: profile.id, fieldIds: [...changed.keys()] };
+  let status;
+  const saved = await saveReferenceState(next, undefined, invalidation, async () => {
+    status = await recheck();
+    return status === "ok";
+  });
+  return saved ? { status: "ok", count: changed.size, name: profile.name } : { status };
+}
+
 export async function getReferenceCaptureTarget(profileId, fieldId) {
   if (typeof profileId !== "string" || typeof fieldId !== "string") return null;
   const { profiles, activeId } = await getReferenceState();
@@ -46,16 +103,11 @@ export async function updateReferences(message, capture, canSave) {
         profile.name = name;
       } else {
         const template = message.template ?? "blank";
-        if (typeof template !== "string" || template.length > 36) return "invalid-template";
         if (state.profiles.length >= PROFILE_LIMIT) return "profile-limit";
-        const definitions = template === "blank" ? []
-          : (await getReferenceTemplates()).find(item => item.id === template)?.fields
-            ?? (template === "personal" ? templateDefaults(true) : null);
-        if (!definitions) return "invalid-template";
+        const fields = await templateFields(template);
+        if (!fields) return "invalid-template";
         state.activeId = crypto.randomUUID();
-        const fields = definitions.filter(field => field.enabled).map(({ enabled, ...definition }) => ({
-          ...structuredClone(definition), id: crypto.randomUUID(), value: ""
-        }));
+        for (const field of fields) field.id = crypto.randomUUID();
         state.profiles.push({ id: state.activeId, name, fields });
       }
       break;

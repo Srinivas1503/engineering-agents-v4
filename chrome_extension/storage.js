@@ -218,19 +218,22 @@ export async function getReferenceState() {
   ]);
   const saved = local[SAVED_PROFILES_KEY] === undefined ? [] : validateProfiles(local[SAVED_PROFILES_KEY]);
   const state = session[REFERENCES_KEY];
-  if (state === undefined) return { profiles: structuredClone(saved), activeId: saved[0]?.id ?? null, saved };
+  if (state === undefined) return { profiles: structuredClone(saved), activeId: saved[0]?.id ?? null, saved, revision: null };
   const profiles = validateProfiles(state?.profiles);
   if (profiles.length ? !profiles.some(profile => profile.id === state.activeId) : state.activeId !== null) {
     throw new Error("Invalid active profile");
   }
-  return { profiles, activeId: state.activeId, saved };
+  return { profiles, activeId: state.activeId, saved, revision: isId(state.revision) ? state.revision : null };
 }
 
-export async function saveReferenceState({ profiles, activeId }, capture, invalidation, canSave) {
-  const updates = { [REFERENCES_KEY]: { profiles, activeId } };
+export async function saveReferenceState({ profiles, activeId, saved }, capture, invalidation, canSave) {
+  const updates = { [REFERENCES_KEY]: { profiles, activeId, revision: crypto.randomUUID() } };
   if (invalidation) {
     const all = await chrome.storage.session.get(null);
-    if (all[REFERENCES_KEY]?.activeId !== activeId) {
+    const changedFields = invalidation.fieldIds ?? (invalidation.fieldId ? [invalidation.fieldId] : null);
+    const changed = changedFields && new Set(changedFields);
+    const previousActive = all[REFERENCES_KEY] === undefined ? saved?.[0]?.id ?? null : all[REFERENCES_KEY]?.activeId;
+    if (previousActive !== activeId) {
       for (const [key, record] of Object.entries(all)) {
         if (key.startsWith(RECORD_PREFIX) && record?.profileId) updates[key] = { ...record, profileId: null };
       }
@@ -239,18 +242,18 @@ export async function saveReferenceState({ profiles, activeId }, capture, invali
       const page = normalizePage(stored);
       if (!page) continue;
       const mapping = page.fieldMapping;
-      if (mapping && !invalidation.fieldId) {
+      if (mapping && !changed) {
         delete page.fieldMapping;
         updates[key] = page;
       } else if (mapping && mapping.profileId === invalidation.profileId) {
-        const field = profiles.find(profile => profile.id === mapping.profileId)?.fields
-          .find(item => item.id === invalidation.fieldId);
+        const fields = profiles.find(profile => profile.id === mapping.profileId)?.fields;
         const decisions = mapping.decisions.flatMap(item => {
-          if (item.referenceId !== invalidation.fieldId) return [item];
+          if (!changed.has(item.referenceId)) return [item];
+          const field = fields?.find(field => field.id === item.referenceId);
           return field?.value.trim() ? [{ ...item, referenceName: field.name }] : [];
         });
         const priorResults = mapping.results ?? [];
-        const results = priorResults.filter(item => item.referenceId !== invalidation.fieldId);
+        const results = priorResults.filter(item => !changed.has(item.referenceId));
         if (decisions.length !== mapping.decisions.length || results.length !== priorResults.length
           || decisions.some((item, index) => item.referenceName !== mapping.decisions[index].referenceName)) {
           page.fieldMapping = { ...mapping, decisions, results };
@@ -259,10 +262,10 @@ export async function saveReferenceState({ profiles, activeId }, capture, invali
       }
       const entries = page.verification?.entries.map(item => {
         if (item.reason === "profile-changed" || item.reason === "field-changed" || item.reason === "exclusions-changed") return item;
-        if (invalidation.fieldId && (item.profileId !== invalidation.profileId
-          || (item.fieldId ?? item.suggestedFieldId) !== invalidation.fieldId)) return item;
+        if (changed && (item.profileId !== invalidation.profileId
+          || !changed.has(item.fieldId ?? item.suggestedFieldId))) return item;
         return {
-          ...item, status: "not-verified", reason: invalidation.fieldId ? "field-changed" : "profile-changed",
+          ...item, status: "not-verified", reason: changed ? "field-changed" : "profile-changed",
           position: null
         };
       });
@@ -275,7 +278,10 @@ export async function saveReferenceState({ profiles, activeId }, capture, invali
     const key = PAGE_PREFIX + capture.tabId;
     updates[key] = withoutReferenceDraft(updates[key] ?? capture.page);
   }
-  if (canSave && !canSave()) return false;
+  if (canSave) {
+    const result = canSave();
+    if (!(typeof result === "boolean" ? result : await result)) return false;
+  }
   await chrome.storage.session.set(updates);
   return true;
 }
