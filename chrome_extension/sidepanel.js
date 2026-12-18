@@ -142,12 +142,53 @@ const formPanel = setupFormDifferences(send, () => ({ windowId, tabId: activeTab
 function setupAIResponse() {
   const get = id => aiResponse.querySelector("#ai-" + id);
   const settingsForm = get("settings"), enabled = get("enabled"), model = get("model"), key = get("key");
+  const save = get("save");
   const availability = get("availability"), permissionButton = get("permission"), removeKey = get("remove-key");
   const preview = get("preview"), metadataView = get("metadata"), submit = get("send");
   const status = get("status"), task = get("task"), cancel = get("cancel"), clear = get("clear"), copy = get("copy");
   const attempts = get("attempts"), streaming = get("streaming"), final = get("final"), json = get("json"), mappings = get("mappings");
   const keyError = "Enter a Gemini API key without embedded whitespace or control characters.";
   let job, ready = false, configRevision = 0, savedOutput;
+  let settingsOperation, settingsRefreshing = false, clearingSettings = false;
+  let hasKey, hasAccess = false, savedSettingsDraft, settingsNotice, settingsFocus;
+  let copying = false;
+  const feedback = new Map([save, removeKey, permissionButton, submit, cancel, clear, copy]
+    .map(button => [button, { label: button.textContent }]));
+
+  function buttonFeedback(button, state, label) {
+    const entry = feedback.get(button);
+    clearTimeout(entry.timer);
+    button.textContent = label ?? entry.label;
+    if (state) button.dataset.feedback = state;
+    else delete button.dataset.feedback;
+    button.setAttribute("aria-busy", String(state === "loading"));
+    if (state === "success" || state === "error") {
+      entry.timer = setTimeout(() => {
+        buttonFeedback(button);
+        if (button === submit && (!job || job.finished)) button.hidden = true;
+      }, 2000);
+    }
+  }
+
+  function restoreActionFocus(control) {
+    if (!aiResponse.hidden && document.hasFocus() && document.activeElement === document.body) {
+      control.focus({ preventScroll: true });
+    }
+  }
+
+  function updateSettingsControls() {
+    const busy = Boolean(settingsOperation) || settingsRefreshing || clearingSettings;
+    if (busy && !settingsFocus && settingsForm.contains(document.activeElement)) settingsFocus = document.activeElement;
+    save.disabled = enabled.disabled = model.disabled = key.disabled = busy;
+    removeKey.disabled = busy || hasKey === false;
+    permissionButton.disabled = busy || hasAccess;
+    submit.disabled = busy || !ready || !job?.prepared || job.running || job.finished;
+    if (!busy && settingsFocus) {
+      const previous = settingsFocus;
+      settingsFocus = undefined;
+      restoreActionFocus(previous.disabled ? save : previous);
+    }
+  }
 
   function resetOutput(message) {
     const previous = job;
@@ -160,6 +201,8 @@ function setupAIResponse() {
     mappings.replaceChildren();
     final.open = false;
     savedOutput = undefined;
+    for (const button of [submit, cancel, clear, copy]) buttonFeedback(button);
+    submit.hidden = true;
     submit.disabled = copy.disabled = cancel.disabled = clear.disabled = true;
     status.textContent = message;
   }
@@ -171,71 +214,136 @@ function setupAIResponse() {
   }
 
   async function refreshSettings() {
+    if (settingsOperation || clearingSettings) return;
     const revision = ++configRevision;
+    settingsRefreshing = true;
+    updateSettingsControls();
     try {
       const [settings, granted] = await Promise.all([readAISettings(), hasGeminiPermission()]);
       if (revision !== configRevision) return;
-      enabled.checked = settings.enabled;
-      model.value = settings.model;
+      const hasDraft = savedSettingsDraft && (enabled.checked !== savedSettingsDraft.enabled || model.value !== savedSettingsDraft.model);
+      const storedSettingsChanged = savedSettingsDraft && (settings.enabled !== savedSettingsDraft.enabled
+        || settings.model !== savedSettingsDraft.model || (hasKey !== undefined && hasKey !== Boolean(settings.key)));
+      if (!hasDraft) {
+        enabled.checked = settings.enabled;
+        model.value = settings.model;
+      }
+      savedSettingsDraft = { enabled: settings.enabled, model: settings.model };
       key.placeholder = settings.key ? "Session key saved" : "";
-      removeKey.disabled = !settings.key;
-      permissionButton.disabled = granted;
+      hasKey = Boolean(settings.key);
+      hasAccess = granted;
+      // Keep the operation result independent of the button's temporary label.
+      if (settingsNotice?.button === permissionButton && settingsNotice.success !== hasAccess) {
+        if (hasAccess) {
+          settingsNotice = undefined;
+          buttonFeedback(permissionButton);
+        } else {
+          settingsNotice = { button: permissionButton, success: false, message: "Gemini access is no longer granted." };
+          buttonFeedback(permissionButton, "error", "Access unavailable");
+        }
+      }
+      if (settingsNotice?.success && ((settingsNotice.button === removeKey && hasKey)
+        || (settingsNotice.button === save && storedSettingsChanged))) {
+        buttonFeedback(settingsNotice.button);
+        settingsNotice = undefined;
+      }
       ready = settings.enabled && Boolean(settings.key && settings.model) && granted;
-      submit.disabled = !ready || !job?.prepared || job.running;
-      availability.textContent = ready ? "Gemini is ready." : !settings.enabled ? "Gemini suggestions are off."
+      const availabilityMessage = ready ? "Configured to send reviewed metadata." : !settings.enabled ? "Gemini suggestions are off."
         : !settings.model || !settings.key ? "Save a model ID and a Gemini API key."
           : "Grant access to Gemini to send reviewed metadata.";
+      availability.textContent = [settingsNotice?.message, availabilityMessage].filter(Boolean).join(" ");
     } catch {
       if (revision !== configRevision) return;
       ready = false;
-      submit.disabled = true;
-      availability.textContent = "Could not read Gemini settings.";
+      hasKey = undefined;
+      hasAccess = false;
+      savedSettingsDraft ??= { enabled: enabled.checked, model: model.value };
+      availability.textContent = [settingsNotice?.message, "Could not read Gemini settings."].filter(Boolean).join(" ");
+    } finally {
+      if (revision === configRevision) {
+        settingsRefreshing = false;
+        updateSettingsControls();
+      }
     }
+  }
+
+  function beginSettings(button, label) {
+    if (settingsOperation || settingsRefreshing || clearingSettings || button.disabled) return;
+    const operation = {};
+    settingsOperation = operation;
+    settingsNotice = undefined;
+    for (const control of [save, removeKey, permissionButton]) buttonFeedback(control);
+    buttonFeedback(button, "loading", label);
+    availability.textContent = label;
+    updateSettingsControls();
+    return operation;
+  }
+
+  function finishSettings(operation, button, success, label, message) {
+    if (settingsOperation !== operation) return;
+    settingsOperation = undefined;
+    if (!operation.superseded) {
+      settingsNotice = { button, success, message };
+      buttonFeedback(button, success ? "success" : "error", label);
+      availability.textContent = message;
+    }
+    void refreshSettings();
   }
 
   // Validate the pasted credential before the password input strips line breaks.
   key.addEventListener("paste", event => {
+    if (key.disabled) return;
     const pasted = event.clipboardData?.getData("text/plain");
     if (!pasted) return;
     const candidate = key.value.slice(0, key.selectionStart) + pasted + key.value.slice(key.selectionEnd);
     if (!normalizeKey(candidate)) {
       event.preventDefault();
+      settingsNotice = { message: keyError };
       availability.textContent = keyError;
     }
   });
   settingsForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (!event.isTrusted) return;
+    const operation = beginSettings(save, "Saving...");
+    if (!operation) return;
     try {
       const result = await saveAISettings({ enabled: enabled.checked, model: model.value.trim(), key: key.value || undefined });
+      if (settingsOperation !== operation) return;
       if (result === "ok") {
-        key.value = "";
-        invalidate();
-        await refreshSettings();
-      } else availability.textContent = result === "model" ? "Enter a Gemini model ID starting with gemini-." : keyError;
+        if (!operation.superseded) {
+          key.value = "";
+          savedSettingsDraft = undefined;
+          invalidate();
+        }
+        finishSettings(operation, save, true, "Settings saved", "Settings saved for this browser session. Gemini checks the API key during a reviewed request.");
+      } else finishSettings(operation, save, false, "Save failed", result === "model" ? "Enter a Gemini model ID starting with gemini-." : keyError);
     } catch {
-      availability.textContent = "Could not save Gemini settings.";
+      finishSettings(operation, save, false, "Save failed", "Could not save Gemini settings.");
     }
   });
   removeKey.addEventListener("click", async event => {
     if (!event.isTrusted) return;
+    const operation = beginSettings(removeKey, "Removing key...");
+    if (!operation) return;
     key.value = "";
     ready = false;
     invalidate();
     try {
       await removeAIKey();
-      await refreshSettings();
+      finishSettings(operation, removeKey, true, "Key removed", "Gemini API key removed from this browser session.");
     } catch {
-      await refreshSettings();
-      availability.textContent = "Could not remove the Gemini key.";
+      finishSettings(operation, removeKey, false, "Remove failed", "Could not remove the Gemini key.");
     }
   });
   permissionButton.addEventListener("click", async event => {
     if (!event.isTrusted) return;
+    const operation = beginSettings(permissionButton, "Requesting access...");
+    if (!operation) return;
     let granted = false;
     try { granted = await chrome.permissions.request({ origins: [GEMINI_PERMISSION] }); } catch { /* Show denial below. */ }
-    await refreshSettings();
-    if (!granted) availability.textContent = "Gemini access was not granted.";
+    finishSettings(operation, permissionButton, granted, granted ? "Access granted" : "Access denied",
+      granted ? "Gemini access granted. Review metadata before sending a request." : "Gemini access was not granted.");
   });
 
   async function prepare(target) {
@@ -250,14 +358,15 @@ function setupAIResponse() {
     const current = { id: crypto.randomUUID(), target, taskLabel, controller: new AbortController() };
     job = current;
     streaming.open = true;
-    const structure = await target.load();
+    const structure = await target.load().catch(() => ({ status: "error" }));
     if (job !== current) return;
     const prepared = structure.status === "ok" && prepareMappingMetadata(structure);
     if (!prepared) {
+      const destination = target.owner === "reference-import" ? "References" : "Verification";
       resetOutput({
-        "incomplete-form": "The form structure could not be read completely. Refresh fields in Verification.",
+        "incomplete-form": `The form structure could not be read completely. Refresh fields in ${destination}.`,
         ok: "No unresolved fields and usable reference targets have metadata approved for Gemini. Use the local mapping controls."
-      }[structure.status] ?? "Could not prepare this form. Refresh fields in Verification and try again.");
+      }[structure.status] ?? `Could not prepare this form. Refresh fields in ${destination} and try again.`);
       return;
     }
     current.prepared = prepared;
@@ -265,16 +374,18 @@ function setupAIResponse() {
     metadataView.textContent = prepared.reviewText;
     status.textContent = "Review the metadata before sending.";
     preview.hidden = false;
-    submit.disabled = !ready;
+    submit.hidden = false;
+    updateSettingsControls();
     metadataView.focus();
   }
 
   submit.addEventListener("click", async event => {
     if (!event.isTrusted) return;
     const current = job;
-    if (!ready || !current?.prepared || current.running || current.finished) return;
+    if (submit.disabled || !ready || !current?.prepared || current.running || current.finished) return;
     current.running = true;
     submit.disabled = true;
+    buttonFeedback(submit, "loading", "Sending reviewed metadata...");
     const { target, scope, prepared, controller } = current;
     const isCurrent = async () => {
       if (job !== current || controller.signal.aborted) return false;
@@ -299,15 +410,27 @@ function setupAIResponse() {
         entry.append(heading, content);
         attempts.append(entry);
         currentAttempt = { entry, heading, text, number: update.attempt };
-        status.textContent = `Gemini attempt ${update.attempt} of ${MAX_AI_ATTEMPTS}.`;
+        status.textContent = `Attempt ${update.attempt} of ${MAX_AI_ATTEMPTS}: waiting for Gemini’s response…`;
+        buttonFeedback(submit, "loading", "Waiting for response...");
       } else if (update.type === "text") {
+        if (currentAttempt.text.length === 0 && !currentAttempt.validating) {
+          status.textContent = `Attempt ${update.attempt} of ${MAX_AI_ATTEMPTS}: streaming response…`;
+          buttonFeedback(submit, "loading", "Streaming response...");
+        }
         currentAttempt.text.appendData(update.text);
-      } else {
-        if (currentAttempt) {
+      } else if (update.type === "validating") {
+        currentAttempt.validating = true;
+        status.textContent = `Attempt ${update.attempt} of ${MAX_AI_ATTEMPTS}: validating response…`;
+        buttonFeedback(submit, "loading", "Validating response...");
+      } else if (update.type === "rejected") {
+        if (currentAttempt?.number === update.attempt) {
           currentAttempt.heading.textContent = `Attempt ${update.attempt} of ${MAX_AI_ATTEMPTS} rejected · ${update.message}`;
           currentAttempt.entry.open = false;
         }
-        status.textContent = update.message;
+        const retrying = update.attempt < MAX_AI_ATTEMPTS;
+        status.textContent = `Attempt ${update.attempt} of ${MAX_AI_ATTEMPTS} failed. ${update.message}`
+          + (retrying ? ` Waiting to retry (attempt ${update.attempt + 1} of ${MAX_AI_ATTEMPTS})…` : "");
+        if (retrying) buttonFeedback(submit, "loading", "Waiting to retry...");
       }
     }
     status.textContent = "Checking this form and reference profile…";
@@ -328,13 +451,17 @@ function setupAIResponse() {
     if (job !== current) return;
     if (["stale", "settings", "secret", "safety", "permission", "cancelled"].includes(outcome.status)) {
       resetOutput(outcome.message);
+      submit.hidden = false;
+      buttonFeedback(submit, "error", "Request ended");
       return;
     }
     current.finished = true;
     preview.hidden = true;
     cancel.disabled = true;
     if (outcome.status !== "ok") {
-      status.textContent = outcome.message;
+      buttonFeedback(submit, "error", "Request failed");
+      status.textContent = outcome.attempt && outcome.status !== "exhausted"
+        ? `Attempt ${outcome.attempt} of ${MAX_AI_ATTEMPTS} failed. ${outcome.message}` : outcome.message;
       if (currentAttempt?.entry.open) {
         currentAttempt.heading.textContent = `Attempt ${currentAttempt.number} of ${MAX_AI_ATTEMPTS} · Unvalidated. ${outcome.message}`;
         currentAttempt.entry.open = false;
@@ -348,7 +475,7 @@ function setupAIResponse() {
       invalidate();
       return;
     }
-    currentAttempt.heading.textContent = `Attempt ${outcome.attempt} of ${MAX_AI_ATTEMPTS} · Received`;
+    currentAttempt.heading.textContent = `Attempt ${outcome.attempt} of ${MAX_AI_ATTEMPTS} · Validated`;
     currentAttempt.entry.open = false;
     streaming.open = false;
     savedOutput = JSON.stringify(outcome.result, null, 2);
@@ -364,20 +491,43 @@ function setupAIResponse() {
       return row;
     }));
     final.open = true;
-    copy.disabled = false;
-    status.textContent = suggestions.size ? "Validated response. Review the suggestions in Verification."
-      : "Validated response. No mappings were suggested.";
+    copy.disabled = copying;
+    buttonFeedback(submit, "success", "Response validated");
+    const destination = target.owner === "reference-import" ? "References" : "Verification";
+    status.textContent = suggestions.size ? `Validated response. Review the suggestions in ${destination}.`
+      : `Validated response. No mappings were suggested. Continue in ${destination} using the local mapping controls.`;
   });
-  cancel.addEventListener("click", () => resetOutput("AI request cancelled."));
-  clear.addEventListener("click", () => resetOutput("AI response cleared."));
+  cancel.addEventListener("click", () => {
+    if (cancel.disabled) return;
+    resetOutput("AI request cancelled.");
+    buttonFeedback(cancel, "success", "Request cancelled");
+  });
+  clear.addEventListener("click", () => {
+    if (clear.disabled) return;
+    resetOutput("AI response cleared.");
+    buttonFeedback(clear, "success", "Response cleared");
+  });
   copy.addEventListener("click", async event => {
-    if (!event.isTrusted || !savedOutput) return;
+    if (!event.isTrusted || copy.disabled || copying || !savedOutput) return;
     const current = job;
+    const hadFocus = document.activeElement === copy;
+    copying = true;
+    copy.disabled = true;
+    buttonFeedback(copy, "loading", "Copying response...");
+    status.textContent = "Copying validated response…";
     try {
       await navigator.clipboard.writeText(savedOutput);
-      if (job === current) status.textContent = "Validated response copied.";
+      if (job !== current) return;
+      buttonFeedback(copy, "success", "Response copied");
+      status.textContent = "Validated response copied.";
     } catch {
-      if (job === current) status.textContent = "Could not copy the response.";
+      if (job !== current) return;
+      buttonFeedback(copy, "error", "Copy failed");
+      status.textContent = "Could not copy the response.";
+    } finally {
+      copying = false;
+      copy.disabled = !savedOutput;
+      if (job === current && hadFocus && savedOutput) restoreActionFocus(copy);
     }
   });
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -393,22 +543,45 @@ function setupAIResponse() {
   chrome.permissions.onRemoved.addListener(({ origins }) => {
     if (!origins?.includes(GEMINI_PERMISSION)) return;
     if (job) resetOutput("Gemini access was revoked.");
+    hasAccess = ready = false;
     refreshSettings();
   });
   chrome.permissions.onAdded.addListener(({ origins }) => {
     if (origins?.includes(GEMINI_PERMISSION)) refreshSettings();
   });
-  window.addEventListener("pagehide", () => job?.controller.abort(), { once: true });
+  window.addEventListener("pagehide", () => {
+    const previous = job;
+    job = undefined;
+    previous?.controller.abort();
+    savedOutput = undefined;
+    configRevision++;
+    settingsOperation = undefined;
+    settingsFocus = undefined;
+    for (const entry of feedback.values()) clearTimeout(entry.timer);
+  }, { once: true });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && job && !job.finished) resetOutput("AI request cancelled because the panel was hidden.");
   });
-  resetOutput("Start from Verification to review suggested mappings.");
+  resetOutput("Start from References or Verification to review suggested mappings.");
   refreshSettings();
   return { prepare, invalidate, prepareMetadata: prepareMappingMetadata, clear() {
+    clearingSettings = true;
+    if (settingsOperation) settingsOperation.superseded = true;
+    configRevision++;
+    settingsRefreshing = false;
+    savedSettingsDraft = undefined;
+    settingsNotice = undefined;
+    for (const control of [save, removeKey, permissionButton]) buttonFeedback(control);
+    availability.textContent = "Clearing stored data…";
     key.value = "";
     ready = false;
     resetOutput("AI request and output cleared.");
-  }, refreshSettings };
+    updateSettingsControls();
+  }, finishClear() {
+    clearingSettings = false;
+    if (settingsOperation) availability.textContent = "Waiting for the pending Gemini settings action to finish…";
+    void refreshSettings();
+  } };
 }
 
 async function refreshPage(type = "page-status") {
@@ -576,6 +749,7 @@ clearButton.addEventListener("click", async () => {
   setSettingsBusy(true);
   aiPanel.clear();
   const reply = await withAISettingsLock(() => send({ type: "clear-data" })).catch(() => ({ status: "error" }));
+  aiPanel.finishClear();
   if (reply.status === "ok") {
     applyExclusions([], true);
     aiPanel.invalidate();
@@ -593,7 +767,6 @@ clearButton.addEventListener("click", async () => {
   } else {
     settingsStatus.textContent = "Could not clear all stored data. Try again.";
   }
-  void aiPanel.refreshSettings();
   setSettingsBusy(false);
 });
 

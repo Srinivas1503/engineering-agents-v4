@@ -326,3 +326,9 @@ Implemented and accepted. [Implementation and mocked import results](PROGRESS.md
 Follow the v1.4.1 requirements in [ENHANCEMENTS_V4.md](ENHANCEMENTS_V4.md). Share opaque key normalization across settings save/read and request dispatch, remove the password input length limit, and preserve trusted session storage, header authentication and credential-echo protection. Check fictional keys, terminal authentication failures, streaming, output retries and local workflow regressions with mocks. Keep the manifest at v1.4.0 pending native Chrome acceptance.
 
 **Complete on 2026-12-18.** The release approver confirmed the required manual acceptance tests for the API key fix passed. The manifest declares v1.4.1. See the [patch release record](PROGRESS.md#version-141-release) for the confirmed acceptance, mocked results and credential audit.
+
+## v1.4.2 Phase 01 — AI User Interface Feedback
+
+Use the existing AI Response interface to show action-specific pressed, pending, success and failure states. Serialize settings operations within the panel, retain the storage lock, guard request and clipboard feedback by request identity, and cancel superseded feedback timers. Display streaming, validation and retry lifecycle updates from the shared AI service and route success messages to the originating feature. Reuse existing theme tokens, native disabled controls and live status regions. Run focused mocked regressions and manual Chrome checks with fictional data and mocked Gemini responses.
+
+Implementation and focused mocked regressions are complete. Native Chrome acceptance is pending. See the [Phase 01 progress record](PROGRESS.md#v142-phase-01--ai-user-interface-feedback).

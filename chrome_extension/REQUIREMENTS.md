@@ -400,3 +400,59 @@ Prefer straightforward native browser functionality over additional dependencies
 Implement only what is necessary to satisfy the original requirements.
 
 A small, working and reliable extension is preferable to a feature-rich but complicated application.
+
+
+## Form Helper v1.4.2 – AI Usability and Reliability Improvements
+
+### Objective
+
+Improve the usability, reliability and documentation of existing Gemini AI functionality without changing the original extension features or introducing new dependencies.
+
+### Phase 01 – AI User Interface Feedback
+
+- Provide visible pressed, loading, success and error states for AI action buttons.
+- Prevent repeated action execution while an operation is in progress.
+- Provide clear confirmation when settings are saved, credentials are removed, access is granted or a response is copied.
+- Distinguish locally saved settings from API credential authentication.
+- Display the current AI request, validation and retry status.
+- Display operation-specific success messages for References and Verification.
+- Preserve existing Light, Dark and System themes.
+- Preserve keyboard accessibility.
+
+### Phase 02 – Custom AI Schema Enforcement
+
+- Define the mapping response schema as a reusable JavaScript object.
+- Include the schema and explicit output requirements in the LLM prompt.
+- Implement local schema validation from scratch.
+- Preserve operation-specific business rule validation.
+- Accept valid raw JSON and JSON enclosed in a single complete Markdown code fence.
+- Reject malformed, incomplete or schema-invalid output.
+- Detect duplicate source mappings and duplicate JSON object properties.
+- Generate targeted validation feedback for subsequent attempts.
+- Preserve one initial attempt and a maximum of three retries.
+- Preserve exponential backoff and cancellation.
+- Differentiate invalid JSON, empty output, schema errors, token limits, stream failures and timeouts.
+- Preserve streaming responses and separate failed attempts from validated final responses.
+- Keep all LLM communication, prompt generation, response normalization, schema validation and retry logic in ai-service.js.
+- Enforce appropriate mapping cardinality for Verification and Reference Population.
+
+### Phase 03 – Documentation and Release
+
+- Document AI architecture, prompts, schema, validation rules, streaming, retry mechanism and privacy protections in README.md.
+- Update PROGRESS.md with implementation and testing evidence.
+- Run existing and new automated regression tests.
+- Perform manual Chrome acceptance testing.
+- Update release version to 1.4.2 only after acceptance.
+
+### Constraints
+
+- All development must remain within the current Form Helper directory.
+- Use existing JavaScript, HTML and CSS.
+- Do not introduce Python, external backends or additional libraries.
+- Do not use Gemini responseSchema or responseJsonSchema.
+- Do not weaken metadata filtering, credential protection or user consent requirements.
+- Do not transmit actual form values or stored profile values to Gemini.
+- Do not automatically submit or modify website forms.
+- Do not perform Git commits, branching, merging or tagging through Codex.
+- Do not implement unrelated features or architectural redesigns.
+- Keep implementation simple, readable and efficient.

@@ -343,7 +343,7 @@
             <label for="ai-key">Gemini API key (this browser session)</label>
             <input id="ai-key" type="password" autocomplete="off" spellcheck="false">
             <div class="reference-actions">
-              <button type="submit">Save settings</button>
+              <button id="ai-save" type="submit">Save settings</button>
               <button id="ai-remove-key" type="button">Remove key</button>
               <button id="ai-permission" type="button">Grant Gemini access</button>
             </div>
@@ -354,10 +354,10 @@
           <legend>Review metadata</legend>
           <p>Gemini will receive the metadata below. Check it for personal information before sending.</p>
           <pre id="ai-metadata" tabindex="0" aria-label="Metadata to send"></pre>
-          <button id="ai-send" type="button">Send reviewed metadata to Gemini</button>
         </fieldset>
+        <button id="ai-send" type="button" hidden disabled>Send reviewed metadata to Gemini</button>
         <p id="ai-task"></p>
-        <p id="ai-status" role="status">Start from Verification to review suggested mappings.</p>
+        <p id="ai-status" role="status">Start from References or Verification to review suggested mappings.</p>
         <div class="reference-actions">
           <button id="ai-cancel" type="button" disabled>Cancel request</button>
           <button id="ai-clear" type="button" disabled>Clear response</button>

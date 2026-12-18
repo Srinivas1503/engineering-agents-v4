@@ -231,6 +231,18 @@ globalThis.fetch = async (_url, { body, signal }) => {
 
 For the v1.4.1 key regression, save the fictional dotted key with surrounding spaces, then save a fictional key longer than 150 characters. Confirm settings accept both. Try an embedded space, an embedded line break pasted into the key field, a paste containing only line breaks, and whitespace alone, and confirm they are rejected. Remove the key and confirm enabling Gemini with an empty key is rejected. Re-save the dotted key and run the mapping mock above. To exercise authentication failure, replace the panel mock with `globalThis.fetch = async () => new Response(null, { status: 401 })`, prepare and send a reviewed request, and confirm it ends after one attempt. Repeat with status 403. Reinstall the original mock before further mapping checks. Use only fictional keys and keep the mock installed whenever sending during these checks.
 
+#### v1.4.2 Phase 01 AI feedback checks
+
+The development implementation provides action feedback for saved settings, key removal, permission requests, sending, cancellation, clearing and copying. Saved settings confirm local session storage. Gemini checks the credential when you send a reviewed request.
+
+With fictional data and the mock above installed in the side panel, perform the following native Chrome checks.
+
+1. Open Gemini settings. Save a valid fictional configuration using the mouse and keyboard in separate trials. Check **Saving...**, **Settings saved**, and the original label returning after about two seconds. Rapidly press Enter or click Save and confirm the controls prevent overlapping operations. Try an invalid model and key, then correct and re-save them. Check removal, permission denial, permission grant and revocation.
+2. Prepare and explicitly send a request from Verification and from References. Check the waiting, streaming and validated states. Confirm each success message directs you to the originating feature. Use the existing 401 mock for terminal failure feedback. To exercise retries, use a mock SSE response with invalid JSON in its completed answer, and confirm the failed attempt is separated from the next attempt and retry waiting is displayed. Cancel during streaming and during retry waiting; confirm no late response appears.
+3. Copy the validated response, then use **Clear response**. Confirm the copy and clear feedback and that the Copy button is disabled after clearing. Prepare a new request immediately after clearing or cancelling and confirm previous feedback does not interfere. Repeat the controls in Light, Dark and System, using Tab, Shift+Tab, Enter and Space and checking visible focus.
+
+The focused automated regression harness can also be run from this directory with `node tests/ai-feedback.test.cjs` when a local Node runtime is available. It uses mocked APIs and does not make network requests. Record native Chrome acceptance results separately in PROGRESS.md.
+
 ### Import reference values from a form
 
 1. Connect to the page, then open **References → Import from Form** and click **Find forms**. Choose the source form and the intended existing profile, or choose **Create a new profile** with a name and a template containing enabled fields.
