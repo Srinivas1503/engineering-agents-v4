@@ -440,6 +440,7 @@ export async function streamMapping({ reviewText, settings, signal, isCurrent, o
       if (signal.aborted) fail("cancelled");
       if (timedOut) fail("timeout");
       clearTimeout(timer);
+      onUpdate({ type: "validating", attempt });
       const result = validateMappingResponse(answer, reviewed, { allowSharedTargets });
       // JSON escapes can hide a credential from a literal stream check.
       if (result.mappings.some(item => item.reason.includes(key))) fail("secret");

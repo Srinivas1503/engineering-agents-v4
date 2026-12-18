@@ -333,6 +333,30 @@ fieldset {
 #ai-settings .ai-checkbox { display: flex; align-items: center; gap: 6px; margin-block: 8px; }
 #ai-response pre { max-block-size: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 #ai-response ul { padding-inline-start: 1.5rem; }
+#ai-send { margin-block-end: 8px; }
+#ai-response button:enabled:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+#ai-response button[data-feedback="loading"] {
+  background: var(--accent-surface);
+  color: var(--accent-text);
+  border-color: var(--primary);
+  cursor: progress;
+  opacity: 1;
+}
+#ai-response button[data-feedback="success"] {
+  background: var(--success-bg);
+  color: var(--success);
+  border-color: var(--success);
+  opacity: 1;
+}
+#ai-response button[data-feedback="error"] {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: var(--danger);
+  opacity: 1;
+}
 
 #verification-profile { padding: 7px 9px; border-radius: 7px; margin-block-end: 10px; }
 #verification-options legend { font-weight: 600; }
