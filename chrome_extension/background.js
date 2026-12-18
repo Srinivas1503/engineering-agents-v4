@@ -9,6 +9,7 @@ import { getReferenceCaptureTarget, getReferenceView, updateReferences } from ".
 import { updateReferenceTemplates } from "./features/reference-templates.js";
 import { addVerification, getVerificationView, updateVerification } from "./features/verification.js";
 import { handleFieldMapping } from "./features/field-mapping.js";
+import { handleReferenceImport } from "./features/reference-import.js";
 import { comparisonView, formCopy, getDetailedComparison, readFormDifferences, updateFormDifferences } from "./features/form-differences.js";
 
 const CALCULATOR_MENU = "add-to-calculator";
@@ -149,6 +150,18 @@ async function handlePanelMessage(message, sender) {
       const sendPage = request => sendToPage(message.tabId, page.documentId, request);
       const reply = await handleFieldMapping(page, message, sendPage, getExclusions);
       return record ? { ...reply, recordId: record.id } : reply;
+    }
+    case "reference-import": {
+      const page = await getConnectedPage(message);
+      if (!page) return { status: "disconnected" };
+      const { documentId } = page;
+      const { tabId } = message;
+      const recordId = (await getRecord(tabId))?.id ?? null;
+      if (message.action !== "forms" && message.recordId !== recordId) return { status: "target-changed" };
+      const reply = await handleReferenceImport(page, message, request => sendToPage(tabId, documentId, request), getExclusions,
+        async () => (await getConnectedPage(message))?.documentId === documentId
+          && ((await getRecord(tabId))?.id ?? null) === recordId);
+      return { ...reply, recordId };
     }
     case "capture-form-copy":
     case "check-form-copy": {

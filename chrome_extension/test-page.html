@@ -126,6 +126,8 @@ Unit  07</pre>
       <p>Use these controls to replace elements at the same URL when testing snapshot identity.</p>
       <button id="replace-reference" type="button">Replace first Reference field</button>
       <button id="replace-order" type="button">Replace order form</button>
+      <button id="replace-ai-metadata" type="button">Replace AI metadata form</button>
+      <button id="replace-import" type="button">Replace reference import form</button>
       <button id="toggle-province" type="button">Hide or show Province</button>
       <button id="toggle-duplicate-province" type="button">Add or remove duplicate Province</button>
       <button id="change-order-values" type="button">Load comparison changes</button>
@@ -150,11 +152,25 @@ Unit  07</pre>
         </fieldset>
       </form>
     </section>
+    <section>
+      <h2>Reference import fixture</h2>
+      <form id="reference-import-fixture" aria-label="Reference import fixture">
+        <label>Full Name <input name="fixture_full_name" value="Avery Example"></label>
+        <label>Postal Code <input name="fixture_postal_code" value="00427"></label>
+        <label>City <input name="fixture_primary_city" value="Example Bay"></label>
+        <label>City <input name="fixture_secondary_city" value="Example Junction"></label>
+        <label>Municipality <input name="fixture_municipality" value="Example Borough"></label>
+        <label>Phone Number <input type="tel" name="fixture_empty_phone"></label>
+        <label>Security PIN <input type="password" name="fixture_secret_pin" value="0000"></label>
+      </form>
+    </section>
   </main>
   <script>
     for (const [buttonId, targetId, message] of [
       ["replace-reference", "customer-reference", "First Reference field replaced."],
-      ["replace-order", "order-form", "Order form replaced."]
+      ["replace-order", "order-form", "Order form replaced."],
+      ["replace-ai-metadata", "ai-metadata-fixture", "AI metadata form replaced."],
+      ["replace-import", "reference-import-fixture", "Reference import form replaced."]
     ]) {
       document.getElementById(buttonId).addEventListener("click", () => {
         const target = document.getElementById(targetId);

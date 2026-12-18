@@ -171,6 +171,34 @@
           <button id="reference-persist" type="button" disabled>Save on this device</button>
           <button id="reference-delete" type="button" disabled>Delete active profile</button>
         </div>
+        <details id="reference-import">
+          <summary>Import from Form</summary>
+          <fieldset id="import-controls">
+            <button id="import-find" type="button">Find forms</button>
+            <label for="import-form">Source form</label>
+            <select id="import-form" disabled></select>
+            <label for="import-target">Target profile</label>
+            <select id="import-target" disabled></select>
+            <div id="import-new" hidden>
+              <label for="import-name">New profile name</label>
+              <input id="import-name" maxlength="100" autocomplete="off">
+              <label for="import-template">Profile template</label>
+              <select id="import-template"></select>
+            </div>
+            <div class="reference-actions">
+              <button id="import-map" type="button" disabled>Load mappings</button>
+              <button id="import-ai" type="button" disabled>AI Suggest Mappings</button>
+              <button id="import-preview" type="button" disabled>Preview values</button>
+            </div>
+            <p id="import-status" role="status"></p>
+            <ul id="import-rows" class="result-list" aria-label="Form import review"></ul>
+            <label id="import-overwrite-label" class="import-checkbox" hidden>
+              <input id="import-overwrite" type="checkbox"> Replace existing values for selected fields
+            </label>
+            <p id="import-selection" aria-live="polite"></p>
+            <button id="import-apply" type="button" disabled>Apply selected values</button>
+          </fieldset>
+        </details>
         <div id="reference-capture" hidden>
           <h3>Highlighted text</h3>
           <p id="reference-capture-text"></p>

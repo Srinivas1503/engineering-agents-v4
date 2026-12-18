@@ -4,6 +4,7 @@ import {
 } from "./storage.js";
 import { calculatorErrors, setupCalculator } from "./features/calculator.js";
 import { setupReferences } from "./features/references.js";
+import { setupReferenceImport } from "./features/reference-import.js";
 import { setupVerification } from "./features/verification.js";
 import { setupFieldMapping } from "./features/field-mapping.js";
 import { setupFormDifferences } from "./features/form-differences.js";
@@ -134,6 +135,7 @@ async function send(message) {
 const referencePanel = setupReferences(send, () => ({ windowId, tabId: activeTabId }));
 const verificationPanel = setupVerification(send, () => ({ windowId, tabId: activeTabId }));
 const aiPanel = setupAIResponse();
+const referenceImport = setupReferenceImport(send, () => ({ windowId, tabId: activeTabId }), aiPanel);
 const fieldMappingPanel = setupFieldMapping(send, () => ({ windowId, tabId: activeTabId }), aiPanel);
 const formPanel = setupFormDifferences(send, () => ({ windowId, tabId: activeTabId }));
 
@@ -161,8 +163,10 @@ function setupAIResponse() {
     status.textContent = message;
   }
 
-  function invalidate() {
-    if (job) resetOutput("The mapping context changed. Start a new request from Verification.");
+  function invalidate(owner) {
+    if (job && (!owner || job.target.owner === owner)) {
+      resetOutput("The mapping context changed. Prepare the request again.");
+    }
   }
 
   async function refreshSettings() {
@@ -229,9 +233,10 @@ function setupAIResponse() {
     void send({ type: "save-panel-choice", key: PANEL_SECTION_KEY, value: "ai" });
     if (job && !job.finished) return;
     resetOutput("Preparing metadata for review…");
-    task.textContent = "Verification mapping";
+    const taskLabel = [target.task ?? "Verification mapping", target.contextLabel].filter(Boolean).join(" · ");
+    task.textContent = taskLabel;
     cancel.disabled = clear.disabled = false;
-    const current = { id: crypto.randomUUID(), target, controller: new AbortController() };
+    const current = { id: crypto.randomUUID(), target, taskLabel, controller: new AbortController() };
     job = current;
     streaming.open = true;
     const structure = await target.load();
@@ -246,8 +251,7 @@ function setupAIResponse() {
     }
     current.prepared = prepared;
     current.scope = structure.scope;
-    current.reviewed = JSON.stringify(prepared.metadata, null, 2);
-    metadataView.textContent = current.reviewed;
+    metadataView.textContent = prepared.reviewText;
     status.textContent = "Review the metadata before sending.";
     preview.hidden = false;
     submit.disabled = !ready;
@@ -265,7 +269,7 @@ function setupAIResponse() {
       if (job !== current || controller.signal.aborted) return false;
       const structure = await target.load();
       if (job !== current || structure.status !== "ok" || structure.scope !== scope) return false;
-      return JSON.stringify(prepareMappingMetadata(structure)?.metadata, null, 2) === current.reviewed;
+      return prepareMappingMetadata(structure)?.reviewText === prepared.reviewText;
     };
     let currentAttempt;
     function onUpdate(update) {
@@ -300,17 +304,18 @@ function setupAIResponse() {
     try {
       const settings = await readAISettings();
       if (job !== current) return;
-      task.textContent = "Verification mapping" + (settings.model ? " · " + settings.model : "");
+      task.textContent = current.taskLabel + (settings.model ? " · " + settings.model : "");
       const binding = target.binding;
-      const lockKey = JSON.stringify([binding.tabId, binding.documentId, binding.recordId, binding.formId, binding.profileId]);
+      const lockKey = JSON.stringify([binding.tabId, binding.documentId, binding.recordId, binding.formId,
+        binding.profileId ?? binding.target?.profileId ?? scope]);
       outcome = await navigator.locks.request("form-helper-mapping:" + lockKey, { ifAvailable: true }, lock =>
-        lock ? streamMapping({ metadata: JSON.parse(current.reviewed), settings, signal: controller.signal, isCurrent, onUpdate })
+        lock ? streamMapping({ reviewText: prepared.reviewText, settings, signal: controller.signal, isCurrent, onUpdate })
           : { status: "busy", message: "A mapping request for this form is already running." });
     } catch {
       outcome = { status: "error", message: "Could not start the mapping request." };
     }
     if (job !== current) return;
-    if (["stale", "settings", "secret"].includes(outcome.status)) {
+    if (["stale", "settings", "secret", "safety", "permission", "cancelled"].includes(outcome.status)) {
       resetOutput(outcome.message);
       return;
     }
@@ -354,8 +359,8 @@ function setupAIResponse() {
   });
   cancel.addEventListener("click", () => resetOutput("AI request cancelled."));
   clear.addEventListener("click", () => resetOutput("AI response cleared."));
-  copy.addEventListener("click", async () => {
-    if (!savedOutput) return;
+  copy.addEventListener("click", async event => {
+    if (!event.isTrusted || !savedOutput) return;
     const current = job;
     try {
       await navigator.clipboard.writeText(savedOutput);
@@ -457,6 +462,7 @@ async function refreshPage(type = "page-status") {
 
 connectButton.addEventListener("click", async () => {
   aiPanel.invalidate();
+  referenceImport.clear();
   connectButton.disabled = true;
   connectionIndicator.dataset.state = "checking";
   connectionIndicator.textContent = "Checking";
@@ -478,6 +484,7 @@ async function updateRecord(type) {
       && recordTarget?.documentId === target.documentId) {
       resetCalculator({ keepOperation: true });
       referencePanel.clearCapture();
+      referenceImport.clear();
       fieldMappingPanel.clearPage();
       verificationPanel.clearPage();
       formPanel.clearPage();
@@ -566,6 +573,7 @@ clearButton.addEventListener("click", async () => {
     resetSection();
     resetCalculator();
     referencePanel.reset();
+    referenceImport.clear();
     verificationPanel.clearPage();
     fieldMappingPanel.clearPage();
     formPanel.clearPage();
@@ -582,6 +590,7 @@ chrome.tabs.onActivated.addListener(info => {
   if (info.windowId !== windowId) return;
   activeTabId = info.tabId;
   referencePanel.clearCapture();
+  referenceImport.clear();
   verificationPanel.clearPage();
   fieldMappingPanel.clearPage();
   formPanel.clearPage();
@@ -594,6 +603,7 @@ chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
   if (removedTabId !== activeTabId) return;
   activeTabId = addedTabId;
   referencePanel.clearCapture();
+  referenceImport.clear();
   verificationPanel.clearPage();
   fieldMappingPanel.clearPage();
   formPanel.clearPage();
@@ -606,6 +616,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (tab.windowId === windowId && tab.active && (change.status || change.url !== undefined)) refreshPage();
   if (tabId === activeTabId && (change.status === "loading" || change.url !== undefined)) {
     referencePanel.clearCapture();
+    referenceImport.clear();
     referencePanel.refresh();
     verificationPanel.clearPage();
     fieldMappingPanel.clearPage();

@@ -2,15 +2,16 @@
 
 Form Helper is a read-only Chrome extension for working with webpages and online forms. Calculator collects numbers from supported selections and manual entry. References keeps named profiles with custom fields. Verification compares highlighted values against the active profile. Form Differences compares form values with temporary snapshots and checkpoints.
 
-## Development status
+## Release status
 
-Form Helper v1.3.0 adds a Quick Actions switch, smoother capture feedback, checkpoint-to-checkpoint comparisons, and downloadable pre-submission copies. [v1.3.0 release and test results](PROGRESS.md#version-130-release)
+**Form Helper v1.4.0 is released.** The release approver confirmed that the required manual acceptance checks passed. The latest automated privacy and security audit passed 747 mocked and static checks. See the [v1.4.0 release record](PROGRESS.md#version-140-release) for test evidence and limitations.
 
-The v1.4.0 development build also includes reference templates and optional Gemini mapping suggestions. See the [AI-02 test record](PROGRESS.md#ai-02-implementation-and-checks) for current acceptance status.
+Original functionality remains local and works with Gemini disabled. Optional AI assistance sends explicitly reviewed sanitized metadata to Gemini over the internet for mapping suggestions. Actual form and reference values are processed locally.
 
-- Scroll Map was removed, leaving four primary sections. The shared selection engine supports clicks and rectangular regions. Calculator can capture multiple values from a region and lets users deselect individual entries.
-- References offers Personal and Blank Profile templates and direct field capture with review before replacing an existing value.
+- Scroll Map was removed, leaving four local feature sections. The shared selection engine supports clicks and rectangular regions with rounded selection indicators. Calculator can capture multiple values from a region and lets users deselect individual entries.
+- References offers a canonical field schema, customizable Personal and named templates, Blank Profile, and direct field capture with review before replacing an existing value. Import from Form uses reviewed mappings to populate profiles with local values.
 - Verification offers automatic suggestions, manual mapping, saved mapping reuse, Verify All, and a reference-aware overview with coverage, outcomes, and filters.
+- The shared AI Response tab supports optional Gemini mapping suggestions for Verification and References, an exact metadata preview, streamed answer text, and a validated final response.
 - Form Differences can open a detailed side-by-side comparison. Quick Actions provides capture, verification, and Copy beside eligible highlights. Locate Field highlights a mapped or compared control, and New Record resets the current workflow with confirmation.
 
 - Modern side panel with a compact connection indicator, readable results, and independently scrollable feature content.
@@ -19,6 +20,8 @@ The v1.4.0 development build also includes reference templates and optional Gemi
 - Collapsible Privacy settings, closed by default.
 - Native side panel closing through the header where Chrome supports it, with reopening from the toolbar. Chrome’s own close control is available on older versions.
 - Restoration of the last feature and calculator operation within the browser session. Existing feature data keeps its original session, tab, and document boundaries.
+
+Earlier releases include the Quick Actions switch, smoother capture feedback, checkpoint-to-checkpoint comparisons, and downloadable pre-submission copies. [v1.3.0 release and test results](PROGRESS.md#version-130-release)
 
 ## Install in Chrome
 
@@ -109,7 +112,7 @@ To create a profile, type a name, choose **Personal Profile**, **Blank Profile**
 
 Open **Manage Templates** in References to edit Personal Profile or choose **New template**. Select a field to include it, edit its display label, add aliases (one per line), or write a short semantic description. Use **Move up** and **Move down** to set field order. Enter a name and click **Add custom field** to add a field. Click **Save template** to make the definition available for new profiles. **Reset Personal Profile** restores the original defaults. Changes to a template, including deletion, leave existing profiles intact.
 
-Templates store definitions locally without profile values. The manager supports up to 15 named templates, 40 fields per template, 12 aliases per field, and 250 characters per description. Renaming a profile field preserves its identity. New mappings for a template custom field can be reused by profiles made from that template field. New mappings for a custom field added directly to a profile stay with that field. Older saved mappings still use their stored hashes and require manual review when the form or target identity is ambiguous.
+The shared canonical schema defines 15 immutable built-in fields with stable keys, display labels, semantic types, aliases and descriptions. Editable labels are separate from field identity. Custom fields receive normalized, collision-safe keys when created. Templates store definitions locally without profile values. The manager supports up to 15 named templates, 40 fields per template, 12 aliases per field, and 250 characters per description. Renaming a profile field preserves its identity. New mappings for a template custom field can be reused by profiles made from that template field. New mappings for a custom field added directly to a profile stay with that field. Older saved mappings still use their stored hashes and require manual review when the form or target identity is ambiguous.
 
 For direct capture, connect to the fixture and click **Capture** beside the intended reference field. The button shows **Capturing…** while selection and review are active. Click a single value or drag around several. Choose a candidate when prompted. The preview identifies the profile and field and displays the full chosen value. Use **Replace value** to confirm an overwrite or **Cancel capture** to keep the existing value. Changes stay in the working profile until you click **Save on this device**.
 
@@ -145,7 +148,7 @@ To map manually, choose a reference under **Reference field to map**, then click
 
 Use **Save confirmed mappings** to save the current form’s confirmed associations. After opening the same form again or switching to another profile, detect the fields and choose **Use saved mappings**. This replaces the working mappings for that form with the associations that resolve uniquely against the current controls and active profile. Missing, excluded, empty, and ambiguous matches appear under unresolved saved mappings. **Delete saved mappings** removes the saved associations for the selected form and leaves its current working mappings available.
 
-Working mappings are scoped to the connected document, active profile, and one selected form per tab. Saved mappings use hashed identifiers for the exact page path, form, controls, and normalized reference names. Queries and fragments are ignored. Saving requires a uniquely identifiable form with an HTML ID or name and uniquely identifiable confirmed controls. The detector supports standard HTML controls and excludes credential fields and ambiguous PINs. Custom controls and native date fields are outside the current coverage.
+Working mappings are scoped to the connected document, active profile, and one selected form per tab. Saved mappings use hashed identifiers for the exact page path, form, controls, and canonical reference identities where available. Older mappings retain their normalized reference-name hash lookup. Queries and fragments are ignored. Saving requires a uniquely identifiable form with an HTML ID or name and uniquely identifiable confirmed controls. The detector supports standard HTML controls and excludes credential fields and ambiguous PINs. Custom controls and native date fields are outside the current coverage.
 
 Incomplete form reads can still show fields for manual review, but they produce no automatic suggestions or saved-mapping reuse. Existing choice-field templates saved before choice labels and option codes were included in field identity may be unresolved. Confirm those mappings again and save the updated template.
 
@@ -179,6 +182,14 @@ In **Verification**, connect to a page, select a form and select an active refer
 
 Return to **Verification** to confirm, reject or change an AI suggestion. **Verify All** compares values locally after you confirm associations. It never makes a Gemini request. AI configuration alone and previewing metadata make no API requests.
 
+#### Shared Gemini service
+
+Both mapping workflows use `ai-service.js`. The structure-only form reader creates a sanitized empty form representation without reading live values for AI. Its reviewed projection contains temporary field IDs, supported control types, recognized autocomplete hints, required flags, order and approved labels or groups. Reference targets use approved schema metadata.
+
+The service uses native fetch with the Gemini streaming REST endpoint. The prompt defines the JSON contract `{"mappings":[{"source":"F1","target":"P1","reason":"Short explanation"}],"unresolved":["F2"]}`. Custom JavaScript validation checks the structure, allowed IDs, complete source coverage, duplicate assignments, reason length and operation-specific target rules. The service can retry up to three times after the initial attempt, using the same reviewed metadata and fixed validation feedback.
+
+**Streaming Response** shows incoming answer fragments as unvalidated text, with separate attempts. After a successful stream and validation, **Final Response** shows the accumulated JSON and readable suggestions from that same stream. Cancellation, permission or settings changes, stale context, and terminal failures prevent application of results. Network waits stay outside the background operation queue. Saved mappings, deterministic suggestions and manual mapping continue to work without AI, including when a Gemini request fails.
+
 #### AI-02 native Chrome checks with a mock
 
 Use the **AI metadata fixture** in `test-page.html`. Give the Personal Profile fictional Full Name, City and Phone Number values. In AI Response, use the fictional model ID `gemini-fixture` and fake key `FAKE_KEY_NOT_A_REAL_CREDENTIAL`. Enable Gemini and grant the optional host permission. Before sending any metadata, open DevTools for the **extension side panel** and install this mock in its console. It replaces fetch only in that panel until the panel is reloaded or closed.
@@ -210,7 +221,23 @@ globalThis.fetch = async (_url, { body, signal }) => {
 
 1. Choose **Contact Form** and click **AI Suggest Mappings**. Check that labels such as **Legal Name** and **Municipality** appear with opaque IDs. Verify that the filled values, private names and IDs, selected choice, placeholder, and PIN are absent. Cancel once during preview, then prepare and send again.
 2. Watch the first fragment before the validated response appears. Switch to Calculator during the request. Return to Verification, confirm or change the suggestion, and run **Verify All**. Confirm the website values never changed and that saved mappings still work.
-3. Prepare a fresh request and cancel while it streams. Repeat with New Record, a profile change, a form replacement and native panel close. For the replacement check, replace `#ai-metadata-fixture` with a clone in the fixture page’s console without navigating. Verify no late suggestions appear. Reinstall the mock after reopening the panel. Revoke Gemini access and test permission denial. Check that ordinary Calculator, References, Verification and Differences still work with Gemini disabled.
+3. Prepare a fresh request and cancel while it streams. Repeat with New Record, a profile change, and native panel close. Use **Replace AI metadata form** to test replacement without navigation. Verify no late suggestions appear. Reinstall the mock after reopening the panel. Revoke Gemini access and test permission denial. Check that ordinary Calculator, References, Verification and Differences still work with Gemini disabled.
+
+### Import reference values from a form
+
+1. Connect to the page, then open **References → Import from Form** and click **Find forms**. Choose the source form and the intended existing profile, or choose **Create a new profile** with a name and a template containing enabled fields.
+2. Click **Load mappings**. The panel shows existing confirmed or saved associations, deterministic suggestions, and unresolved fields. Change any association with its target dropdown. For unresolved fields, you can optionally choose **AI Suggest Mappings**, review the metadata in **AI Response**, and explicitly send it. Return to **References** to review any AI suggestions. Gemini never receives the proposed values.
+3. Click **Preview values**. Select the values you want, choosing only one source for each target. When replacing a different existing value, check **Replace existing values for selected fields**. Click **Apply selected values**. If a selected value changed, the panel refreshes the review and clears the selection and overwrite confirmation.
+4. A new profile becomes active only after the import succeeds. When importing into an existing profile, its working copy changes and the active profile stays as it was. Select the destination in References and click **Save on this device** if you want to keep the imported values after a browser restart.
+
+Import preserves literal supported values, including leading zeros and whitespace, subject to the existing reference field validation. Checkbox values use `true` or `false`, single choices use their stored code, and multiple choices use a JSON array of codes. Empty, excluded or unsupported values are left unresolved. Import keeps combined names and addresses as entered and leaves the original form untouched.
+
+#### AI-03 native Chrome checks
+
+1. Connect to the **Reference import fixture** in `test-page.html`. Choose **Create a new profile** with the Personal Profile template. Load mappings, preview values, and check that **Postal Code** remains `00427`, the empty Phone Number has no selectable value, and the Security PIN is absent. Select both City rows and confirm Apply is blocked. Deselect one and apply. Verify the unselected fields remained empty, including the individual name fields when importing only Full Name.
+2. Select the new profile for another import, preview a different City value and confirm that Apply requires overwrite consent. Edit that source value on the page while the review is open, then try to apply. Check that the review displays the new value and asks for selection and overwrite consent again. Repeat with **Replace reference import form**, a tab switch, New Record or a template edit and check that the old review cannot apply.
+3. Save the profile explicitly, make another import into its working copy, and restart Chrome without saving again. Confirm the earlier saved values return. Also try a saved mapping with a fresh profile and an individually captured value after the import. Recheck Calculator, Verification and the pre-submission copy using the fixture.
+4. To check AI assistance without network traffic, use the AI-02 panel mock above. In the mock, replace `Legal Name` with `Municipality` and `Full Name` with `City`. Confirm **AI Response** identifies the reference profile task. Verify the suggestion appears for review only and makes no profile changes until you preview, select and apply locally.
 
 ### Form Differences checks
 
@@ -264,6 +291,14 @@ Use fictional data. Record the Chrome version, fixture URL scheme, and observed 
 3. Open the panel in two Chrome windows, then close it from one. Verify the other stays open. Switch to a second tab and confirm it cannot see the first tab’s verification or form session. Return to the first tab to confirm its state remains. Reload or navigate that tab and verify the page-specific data clears while the shared session choices remain. Check that the toolbar connection flow and all three context-menu actions still work.
 4. With only fictional test data, restart Chrome and check that the saved theme and explicitly saved reference profiles return. Verify the temporary data and the remembered feature and operation reset. Set the choices again, use **Clear stored data**, and verify that reopening defaults to Calculator, Sum and System.
 
+## v1.4.0 release acceptance
+
+The release approver confirmed successful completion of the required manual checks on 2026-12-18. The [release record](PROGRESS.md#version-140-release) distinguishes this confirmation from mocked test results. Use fictional data in unpacked Chrome for future regression runs and record the Chrome version, fixture URL scheme, and observed results in `PROGRESS.md`.
+
+1. Save a fictional profile and mapping in v1.3.0, then reload the same installation with v1.4.0. Complete the [AI-01 checks](#ai-01-acceptance-checks) for legacy reuse, renamed fields, templates, storage lifetimes, and rounded selection indicators.
+2. Complete the [AI-02](#ai-02-native-chrome-checks-with-a-mock) and [AI-03](#ai-03-native-chrome-checks) flows with the panel mock. In two tabs or windows, check permission denial and revocation, cancellation, a tab switch, New Record, same-URL replacement and switching profiles away and back. Check that configuration, preview, tab navigation, and local actions make no network requests. A live Gemini check is separate and requires authorization.
+3. Rerun the [local regression checklist](#final-manual-acceptance-checklist) and [v1.3.0 checks](#v130-acceptance-checks). Confirm copy and submission behavior, keyboard and pointer interaction, themes, native close and reopen, the fallback without programmatic close, and storage behavior after a browser restart.
+
 ## Final manual acceptance checklist
 
 Use this checklist for future native regression runs. The release approver reported that the required v1.2.0 checks passed. For a new run, record the Chrome version, target URL scheme and result for each check, and use fictional data. Include a version with the panel close API and the fallback on a supported version without it. [v1.2.0 acceptance record](PROGRESS.md#version-120-release)
@@ -284,7 +319,7 @@ Use this checklist for future native regression runs. The release approver repor
 ### Phase 11 upgrade check
 
 1. Reload the unpacked extension from `chrome://extensions`. Reload the fixture tab, then reopen Form Helper from its toolbar icon and connect.
-2. Confirm the four local feature buttons appear, plus AI Response in the v1.4.0 development build. Tab through them and check the layout in Light, Dark and System at narrow and wide panel widths.
+2. Confirm the four local feature buttons appear, plus AI Response in v1.4.0. Tab through them and check the layout in Light, Dark and System at narrow and wide panel widths.
 3. With the panel closed, open the extension service worker console and run `await chrome.storage.session.set({ panelSection: "scroll-map", calculatorOperation: "average" })` to simulate a legacy choice. Open the panel and expect Calculator with Average selected. In the console, run `await chrome.storage.session.get("panelSection")` and confirm the stored value is `calculator`. Choose Form Differences, then close and reopen to verify the new choice restores.
 4. Run the four feature checks above, including all three context menus, **Locate Field**, sensitive and custom exclusions, and local form submission. Check native close and toolbar reopen.
 5. In a test installation of v1.1.0, save a fictional reference profile, a theme, and a field exclusion. Update the existing installation and verify that the saved profile and its leading zeros, the theme, and the exclusion are still present. Keep this upgrade check separate from the simulated legacy navigation check above.
@@ -327,9 +362,9 @@ The engine captures bounded results from the visible main document. Text is retu
 | `storage` | Keep calculator entries, connections, working references, checklists, mappings, and form snapshots for the session. Store explicitly saved profiles, form mapping identifiers, and preferences locally. |
 | Optional Gemini host access | Send explicitly reviewed metadata to `generativelanguage.googleapis.com` for mapping suggestions. |
 
-Existing features work locally. When you choose to send reviewed metadata, Gemini receives the projected form structure and temporary field IDs. The filter replaces allowed labels and descriptions with a fixed vocabulary. It does not make the request anonymous. Field types, order, groups and approved labels can still reveal the purpose or context of a form. Review each preview before sending. Actual form and reference values stay local.
+Existing features work locally. When you choose to send reviewed metadata, Gemini receives an allowlisted form structure and temporary field IDs. The filter uses fixed terms for labels, headings, aliases and descriptions. Form and reference value properties, profile names, original field IDs, page URLs and dropdown choices are excluded. Retries send the same reviewed metadata and may add a fixed validation message. Metadata filtering is best-effort. Field types, order, groups and approved labels can still reveal sensitive context, and a webpage can mislabel its fields. Review each preview before sending and use local mapping when the metadata itself is sensitive.
 
-The API key and Gemini settings use trusted `chrome.storage.session`, which clears when the browser session ends. The extension sends the key to Google in the authentication header for the Gemini request. Session storage is not a secure vault. Privileged extension pages, browser debugging tools and a compromised browser or extension can access a browser-held key. **Remove key** clears the local credential and stops pending retries. It does not revoke the key with Google or retract a request already sent. Gemini host permission can be revoked separately in Chrome. Responses are temporary and are held in the originating panel, without a saved history.
+The API key and Gemini settings use trusted `chrome.storage.session`, which clears when the browser session ends. The extension sends the key to Google in the authentication header for the Gemini request. Privileged extension code, browser debugging tools or a compromised browser can access a browser-held key. **Remove key** clears the local credential and stops further attempts. Requests already sent may still reach Google. To invalidate the key itself, revoke it with Google. Gemini host permission can be revoked separately in Chrome. Responses are temporary and are held in the originating panel, without a saved history.
 
 The extension uses `chrome.storage.session` for working profiles, pending captures, calculator numbers and the selected operation, the selected feature, verification checklists, form snapshots, checkpoints, and connection metadata. It keeps explicitly saved profiles and mappings, template definitions, custom exclusions and the selected theme in `chrome.storage.local`, restricted to trusted extension contexts. Exclusions apply across pages and match exact, case-sensitive field names or IDs. **Clear stored data** removes the stored records and clears the live page connection. Form values, file contents and form submission are left alone.
 

@@ -594,6 +594,10 @@
     const fields = fieldSources(form);
     const excluded = source => source.controls.some(control => isExcludedField(control, exclusions));
     const structure = message.type === "read-mapping-structure";
+    const readFields = message.readFields;
+    if (structure && readFields !== undefined && (!Array.isArray(readFields) || readFields.length > 100
+      || readFields.some(id => typeof id !== "string" || !/^\d{1,16}$/.test(id)))) return { status: "form-unavailable" };
+    const selected = structure && readFields ? new Set(readFields) : null;
     const detect = message.type === "detect-fields" || structure;
     const includeStructure = structure || (detect && message.includeStructure === true);
     const copy = message.type === "read-form" && message.copy === true;
@@ -633,7 +637,8 @@
         snapshot.skipped++;
         continue;
       }
-      let value = structure ? null : readFormValue(source, !copy);
+      const mapping = detect ? mappingMetadata(source) : undefined;
+      let value = !structure || selected?.has(mapping.id) ? readFormValue(source, !copy) : null;
       if (value === null || (typeof value === "string" && value.length > 2000)
         || (Array.isArray(value) && (value.length > 30 || value.some(option => option.value.length > 2000)))) {
         if (!detect) {
@@ -646,7 +651,7 @@
       const groupLabel = radioLabel(source, !copy);
       const label = groupLabel || fieldLabel(field, `Field ${snapshot.fields.length + 1}`, !copy);
       const record = { id: source.id, kind: source.kind, label, value };
-      if (detect) record.mapping = mappingMetadata(source);
+      if (detect) record.mapping = mapping;
       if (includeStructure) {
         // These explicit label sources have no name/ID fallback. Local mapping
         // metadata above is kept separate from the structure sent for review.

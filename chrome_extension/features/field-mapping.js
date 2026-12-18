@@ -45,7 +45,7 @@ function canonicalIdentity(reference, references, profileId) {
 // gives them another built-in field's display label.
 const legacyIdentity = reference => mappingKey(builtInField(reference.key)?.name ?? reference.legacyName ?? reference.name);
 
-export function suggestMappings(fields, references) {
+export function suggestMappings(fields, references, importing = false) {
   const referenceKeys = references.map(reference => {
     const definition = canonicalFieldFor(reference, references);
     const terms = [reference.name, ...(reference.aliases ?? definition?.aliases ?? []), definition?.name ?? ""];
@@ -70,11 +70,11 @@ export function suggestMappings(fields, references) {
     if (!references.length) return { status: "unmapped", reason: "No reference fields are available." };
     if (conflicting) return { status: "ambiguous", reason: "The webpage labels or attributes describe different fields." };
     if (!matches.length) return { status: "unmapped", reason: "No reference label matches." };
-    if (matches.length > 1 || counts.get(matches[0].id) > 1) {
+    if (matches.length > 1 || (!importing && counts.get(matches[0].id) > 1)) {
       return { status: "ambiguous", reason: "More than one field could match. Choose the intended reference." };
     }
     const [reference] = matches;
-    if (!reference.value.trim()) return { status: "unmapped", reason: "The corresponding reference value is empty." };
+    if (!importing && !reference.value.trim()) return { status: "unmapped", reason: "The corresponding reference value is empty." };
     return { status: "suggested", referenceId: reference.id };
   });
 }
@@ -90,7 +90,7 @@ function validMappingFields(snapshot) {
     && new Set(snapshot.fields.map(({ mapping }) => mapping.id)).size === snapshot.fields.length;
 }
 
-async function digest(value) {
+export async function digest(value) {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -109,7 +109,7 @@ async function indexMappings(fields, keyFor) {
   return { index, keys };
 }
 
-function compareMappedValue(field, expected, options) {
+function mappedValue(field) {
   let value = field.value;
   if (Array.isArray(value)) {
     if (!value.some(option => option.value.trim())) value = "";
@@ -118,13 +118,17 @@ function compareMappedValue(field, expected, options) {
   } else if (typeof value === "boolean") {
     value = String(value);
   }
-  const actual = referenceText(value);
+  return referenceText(value);
+}
+
+function compareMappedValue(field, expected, options) {
+  const actual = mappedValue(field);
   if (actual === null) return { expected, actual, status: "not-verified", reason: "value-unavailable", position: null };
   if (!actual.trim()) return { expected, actual, status: "not-verified", reason: "empty-value", position: null };
   return { expected, actual, ...compareReference(expected, actual, options) };
 }
 
-export async function handleFieldMapping(page, message, sendPage, getExclusions) {
+export async function handleFieldMapping(page, message, sendPage, getExclusions, importTarget) {
   if (!page) return { status: "disconnected" };
   if (message.action === "forms") {
     const forms = await listForms(sendPage);
@@ -136,12 +140,12 @@ export async function handleFieldMapping(page, message, sendPage, getExclusions)
   const scopedReview = message.suggestionScope !== undefined;
   if (scopedReview && (!review || typeof message.suggestionScope !== "string"
     || !/^[a-f0-9]{64}$/.test(message.suggestionScope))) return { status: "target-changed" };
-  if (page.documentId !== documentId || !isFormId(formId)
+  if (page.documentId !== documentId || !isFormId(formId) || (importTarget && !structure)
     || !["detect", "structure", "confirm", "reject", "save", "reuse", "delete", "verify-all", "verify-field", "locate"].includes(action)) {
     return { status: "unavailable" };
   }
-  const { profiles, activeId } = await getReferenceState();
-  const profile = profiles.find(item => item.id === activeId);
+  const { profiles, activeId, revision } = importTarget?.state ?? await getReferenceState();
+  const profile = importTarget?.profile ?? profiles.find(item => item.id === activeId);
   if (action === "locate") {
     const mapping = page.fieldMapping;
     const decision = mapping?.decisions.find(item => item.fieldId === fieldId && item.referenceId);
@@ -158,7 +162,8 @@ export async function handleFieldMapping(page, message, sendPage, getExclusions)
   }
   const exclusions = await getExclusions();
   const reply = await sendPage({ type: structure ? "read-mapping-structure" : "detect-fields", formId, exclusions,
-    ...(scopedReview && { includeStructure: true }) });
+    ...(scopedReview && { includeStructure: true }),
+    ...(importTarget && message.readFields && { readFields: message.readFields }) });
   if (reply?.status === "form-unavailable") {
     if (!structure && !scopedReview && page.fieldMapping?.formId === formId) {
       const { fieldMapping, ...current } = page;
@@ -204,11 +209,11 @@ export async function handleFieldMapping(page, message, sendPage, getExclusions)
       }
       if ((!field || ambiguousSaved) && decision.referenceId !== null) missingMappings++;
       if (field && !ambiguousSaved && (decision.referenceId === null
-        || (reference?.name === decision.referenceName && reference.value.trim()))) decisions.set(decision.fieldId, decision);
+        || (reference?.name === decision.referenceName && (importTarget || reference.value.trim())))) decisions.set(decision.fieldId, decision);
     }
   }
   const unresolved = [];
-  const reusable = new Set();
+  const reusable = new Map();
   if (action === "delete" || action === "reuse" || action === "save") {
     if (!contextKey) return { status: "unnamed-form" };
     if (message.templateKey !== contextKey) return { status: "target-changed" };
@@ -257,10 +262,10 @@ export async function handleFieldMapping(page, message, sendPage, getExclusions)
         if (fields.length === 0) reason = "Webpage field is missing or excluded.";
         else if (fields.length > 1) reason = "Webpage field is ambiguous.";
         else if (referenceFields.length > 1) reason = "Reference field is ambiguous.";
-        else if (!reference?.value.trim()) reason = "Reference field is missing or empty.";
+        else if (!reference || (!importTarget && !reference.value.trim())) reason = "Reference field is missing or empty.";
         if (reason) unresolved.push({ label: fields.length === 1 ? field.label : "Saved association " + (index + 1), reason });
         else {
-          reusable.add(field.mapping.id);
+          reusable.set(field.mapping.id, reference.id);
           if (action === "reuse") decisions.set(field.mapping.id, { fieldId: field.mapping.id,
             referenceId: reference.id, referenceName: reference.name, fromSaved: true, savedTarget: {
               referenceKey: association.referenceKey, ...(association.targetVersion === 1 && { targetVersion: 1 })
@@ -272,11 +277,24 @@ export async function handleFieldMapping(page, message, sendPage, getExclusions)
   if (structure || scopedReview) {
     // On an incomplete scan uniqueness and eligibility cannot be established.
     if (snapshot.skipped) return { status: scopedReview ? "target-changed" : "incomplete-form" };
-    const deterministic = suggestMappings(snapshot.fields, references);
+    const deterministic = suggestMappings(snapshot.fields, references, Boolean(importTarget));
     const sources = [];
+    const rows = [];
+    const selected = new Set(importTarget ? message.readFields ?? [] : []);
     for (const [index, field] of snapshot.fields.entries()) {
       const { mapping, structure: metadata, kind } = field;
-      if (decisions.has(mapping.id) || reusable.has(mapping.id) || deterministic[index].status === "suggested") continue;
+      const decision = decisions.get(mapping.id);
+      const savedReference = reusable.get(mapping.id);
+      const suggestion = deterministic[index];
+      if (importTarget) {
+        const referenceId = decision ? decision.referenceId : savedReference ?? suggestion.referenceId ?? null;
+        const origin = decision ? (decision.referenceId ? (decision.fromSaved ? "saved" : "confirmed") : "rejected")
+          : savedReference ? "saved" : suggestion.status;
+        const value = selected.has(mapping.id) ? mappedValue(field) : null;
+        rows.push({ id: mapping.id, label: field.label, referenceId, origin,
+          ...(selected.has(mapping.id) && { value: value?.trim() ? value : null }) });
+      }
+      if (decision || savedReference || suggestion.status === "suggested") continue;
       if (!metadata || typeof metadata.label !== "string" || metadata.label.length > 100
         || typeof metadata.group !== "string" || metadata.group.length > 100 || typeof metadata.required !== "boolean") {
         return { status: "unavailable" };
@@ -284,15 +302,18 @@ export async function handleFieldMapping(page, message, sendPage, getExclusions)
       sources.push({ id: mapping.id, kind, order: index + 1,
         label: metadata.label, group: metadata.group, required: metadata.required, autocomplete: mapping.autocomplete });
     }
-    const targets = references.filter(reference => reference.value.trim()).map(reference => {
+    const targets = references.filter(reference => importTarget || reference.value.trim()).map(reference => {
       const definition = canonicalFieldFor(reference, references);
       return { id: reference.id, name: reference.name, canonicalKey: definition?.key, aliases: reference.aliases,
         description: reference.description };
     });
     const title = typeof reply.title === "string" && reply.title.length <= 100 ? reply.title : "";
-    const scope = await digest(JSON.stringify([profile, formId, documentId, exclusions, template, await getReferenceTemplates(),
-      title, snapshot.fields.map(field => [field.mapping.id, field.structure])]));
-    if (structure) return { status: "ok", title, sources, targets, scope };
+    const scope = await digest(JSON.stringify([profile, revision, tabId, documentId, message.recordId ?? null,
+      formId, exclusions, template, await getReferenceTemplates(),
+      title, snapshot.fields.map(field => [field.mapping.id, field.structure]),
+      ...(importTarget ? [activeId, importTarget.templateId,
+        rows.map(row => [row.id, row.referenceId, row.origin])] : [])]));
+    if (structure) return { status: "ok", title, sources, targets, scope, ...(importTarget && { rows }) };
     // The reviewed scope and the decision use the same local DOM snapshot.
     if (scope !== message.suggestionScope || !sources.some(field => field.id === fieldId)) return { status: "target-changed" };
   }
@@ -394,7 +415,7 @@ export function setupFieldMapping(send, context, semantic) {
 
   function resetSemantic() {
     clearSuggestions();
-    semantic?.invalidate();
+    semantic?.invalidate("verification");
   }
 
   function option(value, label) {
@@ -707,7 +728,8 @@ export function setupFieldMapping(send, context, semantic) {
     const current = () => context().tabId === binding.tabId && documentId === binding.documentId
       && (recordId ?? null) === binding.recordId && form.value === binding.formId && view?.profileId === binding.profileId;
     semantic?.prepare({
-      binding,
+      binding, owner: "verification", task: "Verification mapping",
+      contextLabel: [form.selectedOptions[0]?.textContent, view.profileName].filter(Boolean).join(" → "),
       load: async () => current() ? send({ type: "verification-mapping", action: "structure", ...binding }) : { status: "stale" },
       apply: (scope, fields) => {
         if (!current()) return false;
