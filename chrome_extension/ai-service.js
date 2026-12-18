@@ -8,7 +8,6 @@ const answerLimit = 32000;
 const streamLimit = 512000;
 const maxRateDelay = 10000;
 const modelPattern = /^gemini-[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
-const keyPattern = /^[A-Za-z0-9_-]{20,150}$/;
 const autocomplete = new Set([
   "name", "given-name", "additional-name", "family-name", "nickname", "email", "tel", "tel-national",
   "bday", "street-address", "address-line1", "address-line2", "address-level1", "address-level2",
@@ -27,13 +26,19 @@ const publicTerms = new Map([
   "Address Details", "Applicant Details", "Customer Details", "Billing Address", "Shipping Address", "Contact Form"
 ].map(term => [cleanTerm(term), term]));
 const approved = value => typeof value === "string" && value.length <= 250
-  && !/[\p{Cc}\p{Cf}]/u.test(value) ? publicTerms.get(cleanTerm(value)) : undefined;
+  && !/[\p{Cc}\p{Cf}]/u.test(value) ? publicTerms.get(cleanTerm(value).replace(/\s*\*+$/, "")) : undefined;
 const validModel = value => typeof value === "string" && value.length <= 80 && modelPattern.test(value);
+
+export function normalizeKey(value) {
+  if (typeof value !== "string") return "";
+  const key = value.trim();
+  return /[\s\p{Cc}\p{Cf}]/u.test(key) ? "" : key;
+}
 
 export async function readAISettings() {
   const { [AI_SETTINGS_KEY]: stored } = await chrome.storage.session.get(AI_SETTINGS_KEY);
   return { enabled: stored?.enabled === true, model: validModel(stored?.model) ? stored.model : "",
-    key: typeof stored?.key === "string" && keyPattern.test(stored.key) ? stored.key : "" };
+    key: normalizeKey(stored?.key) };
 }
 
 // Settings mutations are short. Use a separate lock from the streaming
@@ -45,11 +50,15 @@ export function withAISettingsLock(update) {
 
 export async function saveAISettings({ enabled, model, key }) {
   if (typeof enabled !== "boolean" || (model !== "" && !validModel(model))) return "model";
-  if (typeof key !== "string" || (key && !keyPattern.test(key))) return "key";
+  // An omitted key keeps the saved credential when editing other settings.
+  const normalized = normalizeKey(key);
+  if (key !== undefined && !normalized) return "key";
   return withAISettingsLock(async () => {
     await chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
     const existing = await readAISettings();
-    await chrome.storage.session.set({ [AI_SETTINGS_KEY]: { enabled, model, key: key || existing.key } });
+    const sessionKey = normalized || existing.key;
+    if (enabled && !sessionKey) return "key";
+    await chrome.storage.session.set({ [AI_SETTINGS_KEY]: { enabled, model, key: sessionKey } });
     return "ok";
   });
 }
@@ -186,8 +195,8 @@ export function validateMappingResponse(text, metadata, { allowSharedTargets = t
   return result;
 }
 
-function providerError(status) {
-  if ([401, 403, "UNAUTHENTICATED", "PERMISSION_DENIED"].includes(status)) fail("auth");
+function providerError(status, namedStatus) {
+  if ([status, namedStatus].some(value => [401, 403, "UNAUTHENTICATED", "PERMISSION_DENIED"].includes(value))) fail("auth");
   if (status === 429 || status >= 500 || ["RESOURCE_EXHAUSTED", "UNAVAILABLE"].includes(status)) fail("rate");
   if (status === 408 || status === "DEADLINE_EXCEEDED") fail("timeout");
   fail("model");
@@ -220,17 +229,22 @@ function safeAnswerText(key, emit) {
     if (text.includes(key)) fail("secret");
     let end = flush ? text.length : partialKeyStart(text, key);
     if (text.includes("\\")) {
-      const incomplete = !flush && /\\(?:u[\da-fA-F]{0,3})?$/.exec(text);
-      const boundary = incomplete ? incomplete.index : text.length;
       const escapes = [];
-      const decoded = text.slice(0, boundary).replace(/\\u([\da-fA-F]{4})/g, (_match, hex, offset) => {
-        escapes.push(offset - escapes.length * 5);
-        return String.fromCharCode(parseInt(hex, 16));
+      let skipped = 0;
+      const decoded = text.replace(/\\(?:u[\da-fA-F]{4}|["\\/bfnrt]|(?:u[\da-fA-F]{0,3})?$)/g, (escape, offset) => {
+        if (escape.length === 1 || (escape[1] === "u" && escape.length < 6)) {
+          end = Math.min(end, offset);
+          return "";
+        }
+        const extra = escape.length - 1;
+        escapes.push({ offset: offset - skipped, extra });
+        skipped += extra;
+        return JSON.parse('"' + escape + '"');
       });
       if (decoded.includes(key)) fail("secret");
       const start = flush ? decoded.length : partialKeyStart(decoded, key);
-      const skipped = escapes.filter(offset => offset < start).length * 5;
-      end = Math.min(end, start + skipped);
+      const extra = escapes.filter(escape => escape.offset < start).reduce((sum, escape) => sum + escape.extra, 0);
+      end = Math.min(end, start + extra);
     }
     const output = text.slice(0, end);
     tail = text.slice(end);
@@ -260,8 +274,8 @@ async function readAnswer(response, onText) {
     let frame;
     try { frame = JSON.parse(data); } catch { fail("stream"); }
     if (!frame || typeof frame !== "object" || Array.isArray(frame)) fail("stream");
-    if (frame.error) providerError(frame.error.code ?? frame.error.status);
-    if (eventType === "error") providerError(frame.code ?? frame.status);
+    if (frame.error) providerError(frame.error.code ?? frame.error.status, frame.error.status);
+    if (eventType === "error") providerError(frame.code ?? frame.status, frame.status);
     const blockReason = frame.promptFeedback?.blockReason;
     if ((blockReason && blockReason !== "BLOCK_REASON_UNSPECIFIED")
       || blocked(frame.promptFeedback?.safetyRatings)) fail("safety");
@@ -370,14 +384,21 @@ export async function streamMapping({ reviewText, settings, signal, isCurrent, o
   if (!validMetadata(reviewed) || reviewText !== JSON.stringify(reviewed, null, 2)) {
     return { status: "input", message: messages.input };
   }
-  const { enabled, model, key } = settings ?? {};
-  if (!enabled || !validModel(model) || typeof key !== "string" || !keyPattern.test(key)
+  const { enabled, model } = settings ?? {};
+  const key = normalizeKey(settings?.key);
+  if (!enabled || !validModel(model) || !key
     || model.includes(key) || reviewText.includes(key)) {
     return { status: "config", message: messages.config };
   }
+  let headers;
+  try {
+    headers = new Headers({ "Content-Type": "application/json", "x-goog-api-key": key });
+  } catch {
+    return { status: "config", message: "The browser cannot send this API key in an HTTP header." };
+  }
   async function checkSettings() {
     const current = await readSettings();
-    if (!current?.enabled || current.model !== model || current.key !== key) fail("settings");
+    if (!current?.enabled || current.model !== model || normalizeKey(current.key) !== key) fail("settings");
   }
   let feedback;
   for (let attempt = 1; attempt <= MAX_AI_ATTEMPTS; attempt++) {
@@ -399,7 +420,7 @@ export async function streamMapping({ reviewText, settings, signal, isCurrent, o
         // A key change cannot interleave with dispatch. Release the lock
         // immediately after starting fetch, before waiting for the server.
         const pendingResponse = fetchRequest(endpoint + model + ":streamGenerateContent?alt=sse", {
-          method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          method: "POST", headers,
           credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", cache: "no-store", signal: attemptController.signal,
           body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt(reviewText, feedback, allowSharedTargets) }] }],
             generationConfig: { candidateCount: 1, maxOutputTokens: 4096 } })
@@ -429,7 +450,9 @@ export async function streamMapping({ reviewText, settings, signal, isCurrent, o
       if (signal.aborted) fail("cancelled");
       return { status: "ok", result, attempt };
     } catch (error) {
-      code = signal.aborted ? "cancelled" : timedOut ? "timeout" : error instanceof AIError ? error.code : "network";
+      code = error instanceof AIError ? error.code : "network";
+      if (signal.aborted) code = "cancelled";
+      else if (timedOut && retryable.has(code)) code = "timeout";
     } finally {
       clearTimeout(timer);
       signal.removeEventListener("abort", abort);

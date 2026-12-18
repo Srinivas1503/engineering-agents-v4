@@ -10,7 +10,7 @@ import { setupFieldMapping } from "./features/field-mapping.js";
 import { setupFormDifferences } from "./features/form-differences.js";
 import {
   AI_SETTINGS_KEY, GEMINI_PERMISSION, MAX_AI_ATTEMPTS, hasGeminiPermission, prepareMappingMetadata,
-  readAISettings, removeAIKey, saveAISettings, streamMapping, withAISettingsLock
+  normalizeKey, readAISettings, removeAIKey, saveAISettings, streamMapping, withAISettingsLock
 } from "./ai-service.js";
 
 const themeSelect = document.querySelector("#theme");
@@ -146,6 +146,7 @@ function setupAIResponse() {
   const preview = get("preview"), metadataView = get("metadata"), submit = get("send");
   const status = get("status"), task = get("task"), cancel = get("cancel"), clear = get("clear"), copy = get("copy");
   const attempts = get("attempts"), streaming = get("streaming"), final = get("final"), json = get("json"), mappings = get("mappings");
+  const keyError = "Enter a Gemini API key without embedded whitespace or control characters.";
   let job, ready = false, configRevision = 0, savedOutput;
 
   function resetOutput(message) {
@@ -192,16 +193,26 @@ function setupAIResponse() {
     }
   }
 
+  // Validate the pasted credential before the password input strips line breaks.
+  key.addEventListener("paste", event => {
+    const pasted = event.clipboardData?.getData("text/plain");
+    if (!pasted) return;
+    const candidate = key.value.slice(0, key.selectionStart) + pasted + key.value.slice(key.selectionEnd);
+    if (!normalizeKey(candidate)) {
+      event.preventDefault();
+      availability.textContent = keyError;
+    }
+  });
   settingsForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (!event.isTrusted) return;
     try {
-      const result = await saveAISettings({ enabled: enabled.checked, model: model.value.trim(), key: key.value.trim() });
+      const result = await saveAISettings({ enabled: enabled.checked, model: model.value.trim(), key: key.value || undefined });
       if (result === "ok") {
         key.value = "";
         invalidate();
         await refreshSettings();
-      } else availability.textContent = result === "model" ? "Enter a Gemini model ID starting with gemini-." : "Enter a valid Gemini API key.";
+      } else availability.textContent = result === "model" ? "Enter a Gemini model ID starting with gemini-." : keyError;
     } catch {
       availability.textContent = "Could not save Gemini settings.";
     }
@@ -393,7 +404,7 @@ function setupAIResponse() {
   });
   resetOutput("Start from Verification to review suggested mappings.");
   refreshSettings();
-  return { prepare, invalidate, clear() {
+  return { prepare, invalidate, prepareMetadata: prepareMappingMetadata, clear() {
     key.value = "";
     ready = false;
     resetOutput("AI request and output cleared.");

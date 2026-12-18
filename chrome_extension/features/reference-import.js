@@ -88,6 +88,7 @@ export function setupReferenceImport(send, context, semantic) {
   const overwrite = get("overwrite"), overwriteLabel = get("overwrite-label");
   const list = get("rows"), general = get("status"), selection = get("selection");
   let revision = 0, connection, review, applying;
+  const chooseMapping = "Choose at least one target field from the dropdowns to enable Preview values.";
 
   function option(value, label) {
     const item = document.createElement("option");
@@ -182,7 +183,7 @@ export function setupReferenceImport(send, context, semantic) {
         row.referenceId = picker.value || null;
         row.origin = "manual";
         resetPreview();
-        general.textContent = "Preview values after changing mappings.";
+        general.textContent = pairs().length ? "Preview values after changing mappings." : chooseMapping;
         render(row.id);
       });
       const origin = document.createElement("p");
@@ -259,9 +260,14 @@ export function setupReferenceImport(send, context, semantic) {
     const reply = await request("map", binding);
     if (!reply) return;
     if (reply.status !== "ok") return showError(reply);
+    const prepared = semantic.prepareMetadata(reply);
     review = { binding, name: reply.name, scope: reply.scope, rows: reply.rows, targets: reply.targets, previewRevision: 0,
-      semanticIds: new Set(reply.sources.map(field => field.id)), selected: new Set() };
-    general.textContent = reply.rows.length ? `Review mappings for ${reply.name}.` : "No eligible fields were found.";
+      semanticIds: new Set(prepared?.sourceIds.values() ?? []), selected: new Set() };
+    const guidance = pairs().length ? "Review the mappings and use Preview values for mapped fields." : chooseMapping;
+    general.textContent = !reply.rows.length ? "No eligible fields were found."
+      : !reply.targets.length ? "Add reference fields to the target profile before importing."
+        : reply.sources.length && !prepared ? `No remaining fields have usable metadata for Gemini. ${guidance}`
+          : pairs().length ? `Review mappings for ${reply.name}.` : chooseMapping;
     render();
   });
 

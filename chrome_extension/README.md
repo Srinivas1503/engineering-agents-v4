@@ -4,7 +4,11 @@ Form Helper is a read-only Chrome extension for working with webpages and online
 
 ## Release status
 
-**Form Helper v1.4.0 is released.** The release approver confirmed that the required manual acceptance checks passed. The latest automated privacy and security audit passed 747 mocked and static checks. See the [v1.4.0 release record](PROGRESS.md#version-140-release) for test evidence and limitations.
+**Form Helper v1.4.1 is released.** The release approver confirmed that the required manual acceptance tests for the Gemini API key validation fix passed on 2026-12-18. The final release regression rerun passed 1,554 automated assertions with 81 mocked Gemini requests. See the [v1.4.1 release record](PROGRESS.md#version-141-release) for test evidence and limitations.
+
+This patch corrects the former API key character pattern and length limit, which rejected credentials containing dots during settings save, session reads and request dispatch. Keys are now treated as opaque credentials with surrounding whitespace trimmed and embedded whitespace or unsafe control characters rejected. Supported punctuation stays intact. Gemini authenticates the key through the existing `x-goog-api-key` header, with trusted session-only storage and terminal authentication errors that stop retries. The patch also clarifies reference import availability when remaining fields have no approved AI metadata or no selected target mapping.
+
+The previous v1.4.0 release completed its 747-check automated privacy and security audit and required manual acceptance. See the [v1.4.0 release record](PROGRESS.md#version-140-release).
 
 Original functionality remains local and works with Gemini disabled. Optional AI assistance sends explicitly reviewed sanitized metadata to Gemini over the internet for mapping suggestions. Actual form and reference values are processed locally.
 
@@ -178,6 +182,8 @@ Each tab and document keeps its own temporary highlight checklist, form results,
 
 Open **AI Response → Gemini settings**. Enter a model ID supported by your Gemini Developer API account and a Google AI Studio API key, enable suggestions, save, and explicitly grant Gemini access. The key stays in trusted browser session storage. You can disable Gemini or remove the key from the same settings.
 
+The API key is treated as an opaque credential. Leading and trailing whitespace is trimmed. A new key must be nonempty and contain no embedded whitespace or unsafe control characters. Dots and other punctuation are preserved, with no local prefix or fixed-length requirement. Leave the key field blank to keep a previously saved session key when changing other settings. Gemini authenticates the key during the reviewed mapping request. Saving settings makes no validation request, and authentication failures end the request without retries. When sending a reviewed request, the browser must be able to represent the key in an HTTP header. If it cannot, the extension shows an error without sending a request.
+
 In **Verification**, connect to a page, select a form and select an active reference profile with values. Use the existing saved and deterministic mapping controls, then click **AI Suggest Mappings**. The AI Response tab shows the exact metadata Gemini would receive. Review it and choose **Send reviewed metadata to Gemini** only if it is appropriate. You can switch feature tabs as the response streams or cancel from **AI Response**. Failed attempts stay separate. **Final Response** and **Copy validated response** are available only after validation.
 
 Return to **Verification** to confirm, reject or change an AI suggestion. **Verify All** compares values locally after you confirm associations. It never makes a Gemini request. AI configuration alone and previewing metadata make no API requests.
@@ -192,7 +198,7 @@ The service uses native fetch with the Gemini streaming REST endpoint. The promp
 
 #### AI-02 native Chrome checks with a mock
 
-Use the **AI metadata fixture** in `test-page.html`. Give the Personal Profile fictional Full Name, City and Phone Number values. In AI Response, use the fictional model ID `gemini-fixture` and fake key `FAKE_KEY_NOT_A_REAL_CREDENTIAL`. Enable Gemini and grant the optional host permission. Before sending any metadata, open DevTools for the **extension side panel** and install this mock in its console. It replaces fetch only in that panel until the panel is reloaded or closed.
+Use the **AI metadata fixture** in `test-page.html`. Give the Personal Profile fictional Full Name, City and Phone Number values. In AI Response, use the fictional model ID `gemini-fixture` and fake key `FAKE.KEY_NOT_A_REAL_CREDENTIAL`. Enable Gemini and grant the optional host permission. Before sending any metadata, open DevTools for the **extension side panel** and install this mock in its console. It replaces fetch only in that panel until the panel is reloaded or closed.
 
 ```js
 globalThis.fetch = async (_url, { body, signal }) => {
@@ -223,10 +229,12 @@ globalThis.fetch = async (_url, { body, signal }) => {
 2. Watch the first fragment before the validated response appears. Switch to Calculator during the request. Return to Verification, confirm or change the suggestion, and run **Verify All**. Confirm the website values never changed and that saved mappings still work.
 3. Prepare a fresh request and cancel while it streams. Repeat with New Record, a profile change, and native panel close. Use **Replace AI metadata form** to test replacement without navigation. Verify no late suggestions appear. Reinstall the mock after reopening the panel. Revoke Gemini access and test permission denial. Check that ordinary Calculator, References, Verification and Differences still work with Gemini disabled.
 
+For the v1.4.1 key regression, save the fictional dotted key with surrounding spaces, then save a fictional key longer than 150 characters. Confirm settings accept both. Try an embedded space, an embedded line break pasted into the key field, a paste containing only line breaks, and whitespace alone, and confirm they are rejected. Remove the key and confirm enabling Gemini with an empty key is rejected. Re-save the dotted key and run the mapping mock above. To exercise authentication failure, replace the panel mock with `globalThis.fetch = async () => new Response(null, { status: 401 })`, prepare and send a reviewed request, and confirm it ends after one attempt. Repeat with status 403. Reinstall the original mock before further mapping checks. Use only fictional keys and keep the mock installed whenever sending during these checks.
+
 ### Import reference values from a form
 
 1. Connect to the page, then open **References → Import from Form** and click **Find forms**. Choose the source form and the intended existing profile, or choose **Create a new profile** with a name and a template containing enabled fields.
-2. Click **Load mappings**. The panel shows existing confirmed or saved associations, deterministic suggestions, and unresolved fields. Change any association with its target dropdown. For unresolved fields, you can optionally choose **AI Suggest Mappings**, review the metadata in **AI Response**, and explicitly send it. Return to **References** to review any AI suggestions. Gemini never receives the proposed values.
+2. Click **Load mappings**. The panel shows existing confirmed or saved associations, deterministic suggestions, and unresolved fields. Change any association with its target dropdown. **Preview values** becomes available as soon as at least one mapping has a selected target. For unresolved fields with usable, approved metadata, you can optionally choose **AI Suggest Mappings**, review the metadata in **AI Response**, and explicitly send it. Return to **References** to review any AI suggestions. Gemini never receives the proposed values. If named fields are already mapped and only generic fields such as “Your answer” remain, review the available mappings and use **Preview values**. Leave unrelated fields unresolved. A blank target profile needs reference fields before importing.
 3. Click **Preview values**. Select the values you want, choosing only one source for each target. When replacing a different existing value, check **Replace existing values for selected fields**. Click **Apply selected values**. If a selected value changed, the panel refreshes the review and clears the selection and overwrite confirmation.
 4. A new profile becomes active only after the import succeeds. When importing into an existing profile, its working copy changes and the active profile stays as it was. Select the destination in References and click **Save on this device** if you want to keep the imported values after a browser restart.
 
@@ -290,6 +298,10 @@ Use fictional data. Record the Chrome version, fixture URL scheme, and observed 
 2. Use **Close Form Helper panel**, if present. Verify that Chrome releases the panel’s space and that the toolbar icon reopens it. Confirm the last feature, calculator values and operation, active profile, verification result, snapshot, checkpoint and theme. Repeat using Chrome’s native close button. On a Chrome version that lacks programmatic closing, verify the header button is absent and native close and toolbar reopen still work.
 3. Open the panel in two Chrome windows, then close it from one. Verify the other stays open. Switch to a second tab and confirm it cannot see the first tab’s verification or form session. Return to the first tab to confirm its state remains. Reload or navigate that tab and verify the page-specific data clears while the shared session choices remain. Check that the toolbar connection flow and all three context-menu actions still work.
 4. With only fictional test data, restart Chrome and check that the saved theme and explicitly saved reference profiles return. Verify the temporary data and the remembered feature and operation reset. Set the choices again, use **Clear stored data**, and verify that reopening defaults to Calculator, Sum and System.
+
+## v1.4.1 release acceptance
+
+The required manual acceptance tests for this key-validation patch passed, as confirmed by the release approver on 2026-12-18. For future regression runs, follow the [AI-02 native Chrome checks with a mock](#ai-02-native-chrome-checks-with-a-mock), including the v1.4.1 key regression, and the [AI-03 native Chrome checks](#ai-03-native-chrome-checks) for reference import. Record new browser test results separately from automated mock results in [PROGRESS.md](PROGRESS.md#version-141-release).
 
 ## v1.4.0 release acceptance
 

@@ -739,3 +739,33 @@ Update manifest.json to version 1.4.0 only after mandatory acceptance checks pas
 Preserve all previous requirements and development history.
 
 Prefer the simplest reliable implementation throughout.
+
+## v1.4.1 — Gemini API Key Validation Fix
+
+### Issue
+
+The extension incorrectly rejects Gemini API keys containing dots or other characters outside the assumed credential format.
+
+### Requirements
+
+- Treat API keys as opaque credentials.
+- Remove unnecessary character-pattern, prefix and fixed-length restrictions.
+- Trim leading and trailing whitespace.
+- Reject empty values, embedded whitespace and unsafe control characters.
+- Preserve all other characters without modification.
+- Leave credential authentication to the Gemini API.
+- Do not introduce additional API requests solely for credential validation.
+- Do not retry authentication failures as model output validation failures.
+- Preserve existing session-only credential storage and security protections.
+- Preserve streaming, custom output validation, retry handling and mapping functionality.
+- Use fictional API keys and mocked responses for automated testing.
+
+### Acceptance Criteria
+
+- API keys containing dots are accepted by local validation.
+- Other valid credential formats are not unnecessarily rejected.
+- Empty and unsafe inputs remain rejected.
+- Existing authentication and credential protection remain unchanged.
+- Existing AI and non-AI functionality remains operational.
+
+Keep the fix small and targeted.
