@@ -1,6 +1,6 @@
 # Form Helper implementation plan
 
-[REQUIREMENTS.md](REQUIREMENTS.md) defines the baseline. Form Helper v1.4.2 is released with all three AI usability and reliability phases complete. See the [v1.4.2 release record](PROGRESS.md#version-142-release). Original workflows remain local, and only explicitly authorized Gemini requests send reviewed sanitized metadata. The earlier sections preserve the original plans, including the [v1.4.0 AI plan](#v140-implementation-plan), the [v1.2.0 plan](#v120-implementation-plan) for Phases 11–19 and the v1.3.0 enhancements.
+[REQUIREMENTS.md](REQUIREMENTS.md) defines the baseline. Form Helper v1.4.3 is released with the increased Gemini request timeout. The [v1.4.2 release record](PROGRESS.md#version-142-release) documents the completed AI usability and reliability phases. See the [v1.4.3 release record](PROGRESS.md#version-143-release). Original workflows remain local, and only explicitly authorized Gemini requests send reviewed sanitized metadata. The earlier sections preserve the original plans, including the [v1.4.0 AI plan](#v140-implementation-plan), the [v1.2.0 plan](#v120-implementation-plan) for Phases 11–19 and the v1.3.0 enhancements.
 
 ## Proposed project structure
 

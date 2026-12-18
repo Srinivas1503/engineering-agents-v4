@@ -1,5 +1,27 @@
 # Form Helper progress
 
+## Version 1.4.3 release
+
+Released in the project on 2026-12-19 following the user's manual confirmation that the increased Gemini timeout works and instruction to finalize v1.4.3. The manifest declares v1.4.3.
+
+- Increased the default per-attempt timeout in `ai-service.js` from 30,000 to 180,000 milliseconds. Reviewed the existing request lifecycle and confirmed the timer starts at dispatch, covers the complete stream, and clears on completion, failure or cancellation. Stream fragments do not reset the timer.
+- The existing maximum of four attempts, ordinary retry delays of 400, 800 and 1600 ms, rate-limit handling, cancellation, validation and privacy controls are preserved. No additional runtime logic was required.
+- Updated the timeout expectations and added focused regression coverage for four timed-out attempts, unchanged streaming timers and cancellation cleanup. Updated the release version assertion in `tests/ai-feedback.test.cjs`.
+- Updated `REQUIREMENTS.md`, `README.md`, `PLAN.md`, `PROGRESS.md` and the manifest for the release. The historical v1.4.2 release record below retains its original 30-second timeout and test evidence.
+
+| Test category | Result |
+| --- | ---: |
+| `tests/ai-schema.test.cjs` | 179 passed |
+| `tests/ai-feedback.test.cjs` | 115 passed |
+| `tests/local-integration.test.cjs` | 68 passed |
+| Total automated regression | **362 passed** |
+| Runtime JavaScript parsing | 14 passed |
+| Manual timeout acceptance | Passed, as confirmed by the user |
+
+The automated suites ran in the available V8 environment with fictional data, mocked browser APIs, Gemini responses and timers; the three-minute delay was simulated. Native Chrome was not independently rerun by the agent. No live Gemini requests were made during finalization. The manifest changed only in its version, and application files match the manually confirmed timeout-adjusted source. No permission, dependency or unrelated functionality changes were introduced. No Git operations were performed.
+
+**Limitations.** Four fully timed-out attempts with ordinary backoff consume 722.8 seconds of request and retry waiting, plus local processing. Provider deadlines and other failures can end requests sooner. The increased client timeout does not guarantee live model completion or compatibility. The remaining privacy and model limitations of v1.4.2 continue to apply.
+
 ## Version 1.4.2 release
 
 Released in the project on 2026-12-19. The release approver explicitly confirmed that the v1.4.2 manual acceptance tests were completed successfully and approved release finalization. The manifest declares v1.4.2.

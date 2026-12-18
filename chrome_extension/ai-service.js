@@ -505,7 +505,7 @@ function wait(ms, signal) {
 
 export async function streamMapping({ reviewText, settings, signal, isCurrent, onUpdate = () => {},
   fetchRequest = fetch, permission = hasGeminiPermission, readSettings = readAISettings,
-  timeoutMs = 30000, retryDelay = 400, allowSharedTargets = true }) {
+  timeoutMs = 180000, retryDelay = 400, allowSharedTargets = true }) {
   let reviewed;
   if (typeof reviewText === "string" && reviewText.length <= 60000) {
     try { reviewed = JSON.parse(reviewText); } catch { /* Reject malformed preview input below. */ }
