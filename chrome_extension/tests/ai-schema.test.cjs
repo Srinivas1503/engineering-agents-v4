@@ -29,6 +29,7 @@ async function runSchemaTests(serviceSource, referenceSchemaSource, readmeSource
     decode(bytes) { return bytes ? String.fromCharCode(...bytes) : ""; }
   };
   let timerId = 0, pauseRetries = false, delays = [], unexpectedFetches = 0;
+  const attemptTimeoutMs = 180000;
   const timers = new Map();
   function fireTimer(id) {
     const timer = timers.get(id);
@@ -37,7 +38,7 @@ async function runSchemaTests(serviceSource, referenceSchemaSource, readmeSource
   const setTimer = (fn, ms) => {
     const id = ++timerId;
     timers.set(id, { fn, ms });
-    if (ms !== 30000) {
+    if (ms !== attemptTimeoutMs) {
       delays.push(ms);
       if (!pauseRetries) Promise.resolve().then(() => fireTimer(id));
     }
@@ -224,10 +225,17 @@ async function runSchemaTests(serviceSource, referenceSchemaSource, readmeSource
     && collisionRetry.updates.every(update => !update.message?.includes(feedbackCollision.key)), "Retry diagnostics cannot contain a coincident credential");
 
   const fencedText = "```json\n" + valid + "\n```";
-  const fenced = await stream([sse([candidate([{ text: "FICTIONAL_THOUGHT", thought: true }, { text: fencedText.slice(0, 7) }]), candidate(fencedText.slice(7), "STOP")])]);
+  const fragmentTimers = [];
+  const fenced = await stream([sse([candidate([{ text: "FICTIONAL_THOUGHT", thought: true }, { text: fencedText.slice(0, 7) }]), candidate(fencedText.slice(7), "STOP")])], {
+    onUpdate: update => {
+      if (update.type === "text") fragmentTimers.push([...timers].find(([, timer]) => timer.ms === attemptTimeoutMs)?.[0]);
+    }
+  });
   assert(fenced.outcome.status === "ok" && JSON.stringify(fenced.outcome.result) === valid, "Complete fenced response validates after streaming across split chunks");
   assert(fenced.updates.filter(update => update.type === "text").map(update => update.text).join("") === fencedText, "Raw fenced answer is preserved and thought parts are excluded");
   assert(fenced.updates.findIndex(update => update.type === "validating") > fenced.updates.findLastIndex(update => update.type === "text"), "Validation starts after completed answer fragments");
+  assert(fragmentTimers.length >= 2 && fragmentTimers[0] !== undefined && fragmentTimers.every(id => id === fragmentTimers[0])
+    && timers.size === 0, "Streamed fragments retain one 180-second timeout, which clears on completion");
 
   const cardinality = await stream([complete(shared), complete(valid)], { allowSharedTargets: false });
   assert(cardinality.outcome.status === "ok" && cardinality.requests.length === 2 && promptText(cardinality.requests[0]).includes("Each target may appear at most once"), "Reference population applies strict cardinality through the shared request");
@@ -310,13 +318,18 @@ async function runSchemaTests(serviceSource, referenceSchemaSource, readmeSource
   const fallbackRate = await stream([httpError(429, "0"), complete(valid)]);
   assert(boundaryRate.outcome.status === "ok" && boundaryRate.delays.join() === String(documentedRateLimit * 1000)
     && exceedingRate.outcome.status === "rate-wait" && fallbackRate.delays.join() === "1200" && retryDoc.includes("1,200 ms"), "README rate-limit bound and fallback match execution");
-  const timeout = await stream([() => {
-    const id = [...timers].find(([, timer]) => timer.ms === 30000)?.[0];
-    fireTimer(id);
+  let expiredAttempts = 0;
+  function expireAttempt() {
+    const id = [...timers].find(([, timer]) => timer.ms === attemptTimeoutMs)?.[0];
+    if (id !== undefined) { expiredAttempts++; fireTimer(id); }
     throw new Error("Fictional aborted fetch");
-  }, complete(valid)]);
+  }
+  const timeout = await stream([expireAttempt, complete(valid)]);
   assert(timeout.outcome.status === "ok" && timeout.updates.find(update => update.type === "rejected").message.includes("timed out"), "Request timeout is distinguished and retried");
-  assert(/Abort the attempt after (\d+) seconds/.exec(retryDoc)[1] === "30", "README timeout matches the actual 30,000 ms timer exercised above");
+  assert(Number(/Abort the attempt after (\d+) seconds/.exec(retryDoc)[1]) * 1000 === attemptTimeoutMs, "README timeout matches the actual 180,000 ms timer exercised above");
+  const exhaustedTimeout = await stream(Array.from({ length: 4 }, () => expireAttempt));
+  assert(expiredAttempts === 5 && exhaustedTimeout.outcome.status === "exhausted" && exhaustedTimeout.outcome.message.includes("timed out") && exhaustedTimeout.requests.length === 4
+    && exhaustedTimeout.delays.join() === "400,800,1600" && timers.size === 0, "Four timed-out attempts retain ordinary retry delays and clear timers");
   const namedTimeout = await stream([sse([{ error: { code: 500, status: "DEADLINE_EXCEEDED" } }]), complete(valid)]);
   assert(namedTimeout.outcome.status === "ok" && namedTimeout.delays.join() === "400" && namedTimeout.updates.find(update => update.type === "rejected").message.includes("timed out"), "An explicit provider deadline has timeout diagnostics and ordinary backoff");
 
@@ -332,7 +345,7 @@ async function runSchemaTests(serviceSource, referenceSchemaSource, readmeSource
   const cancelledStream = await stream([sse([candidate(valid.slice(0, 10)), candidate(valid.slice(10), "STOP")])], {
     signal: streamAbort.signal, onUpdate: update => { if (update.type === "text") streamAbort.abort(); }
   });
-  assert(cancelledStream.outcome.status === "cancelled" && cancelledStream.requests[0].config.signal.aborted && !cancelledStream.updates.some(update => update.type === "validating"), "Streaming cancellation aborts transport and prevents validation");
+  assert(cancelledStream.outcome.status === "cancelled" && cancelledStream.requests[0].config.signal.aborted && timers.size === 0 && !cancelledStream.updates.some(update => update.type === "validating"), "Streaming cancellation aborts transport, clears the timer and prevents validation");
 
   for (const reply of [httpError(401), httpError(403), sse([{ error: { code: 500, status: "UNAUTHENTICATED" } }]), sse(['{"error":{"code":401},"extra":1,"extra":2}'])]) {
     const auth = await stream([reply]);
@@ -351,7 +364,7 @@ async function runSchemaTests(serviceSource, referenceSchemaSource, readmeSource
   }
   for (const [reply, expectedStatus] of [[httpError(401), "auth"], [sse([candidate(valid, "SAFETY")]), "safety"]]) {
     const terminal = await stream([() => {
-      fireTimer([...timers].find(([, timer]) => timer.ms === 30000)?.[0]);
+      fireTimer([...timers].find(([, timer]) => timer.ms === attemptTimeoutMs)?.[0]);
       return reply;
     }]);
     assert(terminal.outcome.status === expectedStatus && terminal.requests.length === 1 && terminal.delays.length === 0, "A simultaneous timeout cannot turn a terminal provider failure into a retry");

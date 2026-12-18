@@ -425,7 +425,7 @@ async function runTests(panelSource, serviceSource, schemaSource, html, css, the
     assert(theme.split(`--${token}:`).length === 3, `Feedback theme token ${token} is defined in both themes`);
   }
   const manifest = JSON.parse(manifestText);
-  assert(manifest.version === "1.4.2" && manifest.manifest_version === 3, "Approved release version and Manifest V3");
+  assert(manifest.version === "1.4.3" && manifest.manifest_version === 3, "Approved release version and Manifest V3");
   assert(manifest.permissions.join(",") === "sidePanel,storage,activeTab,scripting,contextMenus" && manifest.optional_host_permissions.join(",") === origin, "Existing permissions and sole optional Gemini origin preserved");
   assert(manifest.content_security_policy.extension_pages === "script-src 'self'; object-src 'self'; connect-src https://generativelanguage.googleapis.com;", "Existing extension CSP preserved");
   return checks;

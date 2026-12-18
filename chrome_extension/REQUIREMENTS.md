@@ -456,3 +456,11 @@ Improve the usability, reliability and documentation of existing Gemini AI funct
 - Do not perform Git commits, branching, merging or tagging through Codex.
 - Do not implement unrelated features or architectural redesigns.
 - Keep implementation simple, readable and efficient.
+
+## Form Helper v1.4.3 — Gemini Request Timeout
+
+- Increase the default Gemini request timeout from 30 seconds to 180 seconds per attempt.
+- Start the timeout at request dispatch and keep it active until the streamed response completes; partial answer fragments must not reset it.
+- Preserve the initial attempt and maximum three retries, ordinary backoff of 400, 800 and 1600 milliseconds, rate-limit handling, streaming validation, cancellation and stale-context safeguards.
+- Preserve all existing privacy, storage, permissions and local feature requirements.
+- Run relevant regression tests and finalize v1.4.3 after manual confirmation of the timeout change.
